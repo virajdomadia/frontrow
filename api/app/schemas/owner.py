@@ -295,6 +295,9 @@ class CancelResult(ApiModel):
     refunded_paise: int
     refund_pending: int = Field(description="Refunded orders the gateway hasn't confirmed yet.")
     remaining: int = Field(description="Paid orders not refunded yet (beyond this call's batch).")
+    admitted: int = Field(
+        default=0, description="Paid orders with a ticket already scanned in: not refunded here."
+    )
     emails: dict[str, int] = Field(
         description="Buyer emails by status: sent, queued, failed, not_sent (SMTP off), "
         "logged (local), skipped (demo accounts)."

@@ -50,9 +50,15 @@ def upgrade() -> None:
     )
     op.create_index("ix_email_outbox_created_at", "email_outbox", ["created_at"])
     op.create_index("ix_email_outbox_status", "email_outbox", ["status"])
+    # One cancellation email per order, however many cancel calls overlap.
+    op.create_index(
+        "uq_email_outbox_cancelled_order", "email_outbox", ["order_id"], unique=True,
+        postgresql_where=sa.text("kind = 'show_cancelled'"),
+    )  # fmt: skip
 
 
 def downgrade() -> None:
+    op.drop_index("uq_email_outbox_cancelled_order", table_name="email_outbox")
     op.drop_index("ix_email_outbox_status", table_name="email_outbox")
     op.drop_index("ix_email_outbox_created_at", table_name="email_outbox")
     op.drop_table("email_outbox")

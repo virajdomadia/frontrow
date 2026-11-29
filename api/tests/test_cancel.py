@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 import httpx
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.models import EmailOutbox, Order, Ticket, User
@@ -213,3 +213,98 @@ async def test_razorpay_refund_adopts_a_refund_it_already_made() -> None:
     assert await gw.refund("pay_1", 49000) is None  # timed out: "refund in progress"
     assert await gw.refund("pay_1", 49000) == "rfnd_1"  # adopted, not refunded again
     assert len(refunds) == 1
+
+
+async def test_a_scanned_buyer_is_left_to_the_owner_and_never_stalls_the_cancel(
+    db_engine: AsyncEngine, db: AsyncSession, db_app: FastAPI
+) -> None:
+    found, gateway, orders = await setup(db_engine, db, db_app, buyers=3)
+    scanned = uuid.UUID(orders[0])
+    await db.execute(
+        update(Ticket).where(Ticket.order_id == scanned).values(checked_in_at=datetime.now(UTC))
+    )
+    await db.commit()
+    url = f"/owner/shows/{found.show.id}/cancel"
+    async with tab(db_app) as owner:
+        await orbit_owner(db_app, owner, db)
+        first = (await owner.post(url, json={"reason": REASON})).json()
+        again = (await owner.post(url, json={"reason": REASON})).json()
+    assert first["admitted"] == again["admitted"] == 1
+    assert again["remaining"] == 0 and len(gateway.refunds) == 2
+    kept = await db.get(Order, scanned, populate_existing=True)
+    assert kept is not None and kept.status == OrderStatus.PAID
+
+
+async def test_every_refunded_buyer_is_emailed_once_even_after_a_crash(
+    db_engine: AsyncEngine, db: AsyncSession, db_app: FastAPI
+) -> None:
+    """A call that died after refunding (before queuing the email), and a buyer whose payment
+    landed after the cancel: the next cancel call emails both, once."""
+    found, gateway, orders = await setup(db_engine, db, db_app, buyers=2)
+    url = f"/owner/shows/{found.show.id}/cancel"
+    seat = found.all_free[5]
+    async with signed_in(db_app, "late") as late, tab(db_app) as owner:
+        await late.post(f"/shows/{found.show.id}/holds", json={"seat_ids": [seat]})
+        made = await late.post("/orders", json={"show_id": str(found.show.id), "seat_ids": [seat]})
+        await orbit_owner(db_app, owner, db)
+        await owner.post(url, json={"reason": REASON})
+        await db.execute(delete(EmailOutbox))  # as if the first call died before queuing
+        await db.commit()
+        paid = (await late.post(f"/orders/{made.json()['id']}/demo-pay")).json()
+        assert paid["refund_reason"] == "show_cancelled"
+        await asyncio.gather(*(owner.post(url, json={"reason": REASON}) for _ in range(3)))
+    to = list(
+        await db.scalars(select(EmailOutbox.to_email).where(EmailOutbox.kind == "show_cancelled"))
+    )
+    ours = sorted(t for t in to if t.endswith("@example.com"))
+    assert ours == ["buyer0@example.com", "buyer1@example.com", "late@example.com"]
+
+
+async def test_razorpay_tops_up_a_partial_refund() -> None:
+    posted: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            assert request.url.params["count"] == "100"
+            return httpx.Response(
+                200, json={"items": [{"id": "rfnd_a", "status": "processed", "amount": 10000}]}
+            )
+        posted.append(json.loads(request.content)["amount"])
+        return httpx.Response(200, json={"id": "rfnd_b"})
+
+    gw = RazorpayGateway("rzp_test_x", "secret", transport=httpx.MockTransport(handler))
+    assert await gw.refund("pay_2", 49000) == "rfnd_b"
+    assert posted == [39000]
+
+
+async def test_a_scan_landing_mid_cancel_leaves_that_order_and_the_rest_refunded(
+    db_engine: AsyncEngine, db: AsyncSession, db_app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The door scans a ticket after cancel picked its order but before the refund: that
+    order is left paid (`admitted`), the others are refunded and emailed."""
+    found, gateway, orders = await setup(db_engine, db, db_app, buyers=2)
+    scanned = uuid.UUID(orders[0])
+    real = boxoffice.order_svc.refund_order
+
+    async def scan_first(session: AsyncSession, gw, order_id: uuid.UUID, reason: str):  # type: ignore[no-untyped-def]
+        if order_id == scanned:
+            await db.execute(
+                update(Ticket)
+                .where(Ticket.order_id == scanned)
+                .values(checked_in_at=datetime.now(UTC))
+            )
+            await db.commit()
+        return await real(session, gw, order_id, reason)
+
+    monkeypatch.setattr(boxoffice.order_svc, "refund_order", scan_first)
+    async with tab(db_app) as owner:
+        await orbit_owner(db_app, owner, db)
+        res = await owner.post(f"/owner/shows/{found.show.id}/cancel", json={"reason": REASON})
+    assert res.status_code == 200, res.text
+    assert res.json()["admitted"] == 1 and res.json()["emails"].get("sent") == 1
+    kept = await db.get(Order, scanned, populate_existing=True)
+    assert kept is not None and kept.status == OrderStatus.PAID
+    assert (
+        await db.scalar(select(func.count()).select_from(Ticket).where(Ticket.order_id == scanned))
+        == 1
+    )

@@ -255,17 +255,24 @@ async def refund_order(
     if order is None:
         raise ApiError("not_found", "No such order")
     if order.status == OrderStatus.PAID:
-        admitted = await db.scalar(
-            select(func.count())
-            .select_from(Ticket)
-            .where(Ticket.order_id == order.id, Ticket.checked_in_at.is_not(None))
+        # Void only unscanned tickets; a scan committing at the same moment leaves its ticket,
+        # and then nothing is refunded.
+        total = await db.scalar(
+            select(func.count()).select_from(Ticket).where(Ticket.order_id == order.id)
         )
-        if admitted:
+        voided = (
+            await db.scalars(
+                delete(Ticket)
+                .where(Ticket.order_id == order.id, Ticket.checked_in_at.is_(None))
+                .returning(Ticket.id)
+            )
+        ).all()
+        if len(voided) != total:
+            await db.rollback()
             raise ApiError(
                 "already_admitted", "A ticket on this order was already scanned in at the door",
                 status=409,
             )  # fmt: skip
-        await db.execute(delete(Ticket).where(Ticket.order_id == order.id))
         order.status = OrderStatus.REFUNDED
         order.refund_reason = reason
         if order.channel == OrderChannel.COUNTER:
@@ -376,9 +383,7 @@ async def confirm(
         order.status = OrderStatus.REFUNDED
         order.refund_reason = reason
         await db.commit()
-        order.refund_id = await gateway.refund(payment_id, order.total_paise)
-        if order.refund_id:
-            await db.commit()
+        await settle_refund(db, gateway, order)  # under the row lock: never twice
         log.info("order %s refunded: %s after the hold lapsed", order.id, reason)
         return order
 

@@ -15,6 +15,7 @@ from datetime import datetime
 from html import escape
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import EmailOutbox
@@ -32,6 +33,19 @@ def queue(
     )
     db.add(row)
     return row
+
+
+async def queue_once(
+    db: AsyncSession, *, to: str, subject: str, text: str, kind: str, order_id: uuid.UUID
+) -> None:
+    """`queue`, unless this order already has this kind of email (a unique index for
+    `show_cancelled`): concurrent callers can't both add one."""
+    await db.execute(
+        insert(EmailOutbox)
+        .values(id=uuid.uuid4(), to_email=to, subject=subject, body=text, kind=kind,
+                order_id=order_id)
+        .on_conflict_do_nothing()
+    )  # fmt: skip
 
 
 def _mail(row: EmailOutbox) -> Mail:

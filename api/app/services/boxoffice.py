@@ -316,6 +316,15 @@ async def counter_sale(
 # --- L5: cancel a show ----------------------------------------------------------------------------
 
 
+def _scanned():  # type: ignore[no-untyped-def]
+    """The order has a ticket that was scanned in: refunding it is the owner's call."""
+    return (
+        select(Ticket.id)
+        .where(Ticket.order_id == Order.id, Ticket.checked_in_at.is_not(None))
+        .exists()
+    )
+
+
 def rupees(paise: int) -> str:
     return f"₹{paise / 100:,.2f}".removesuffix(".00")
 
@@ -355,55 +364,74 @@ async def cancel_show(
         .where(Screen.id == show.screen_id)
     )
     assert film is not None and cinema is not None
+    # Read now: a refund refused below rolls the session back, which expires these objects.
+    sid, title, place = show.id, film.title, cinema.name
+    why = show.cancel_reason or reason
+    when = show.starts_at.astimezone(IST).strftime("%a %d %b, %I:%M %p")
+    # Paid orders first, then refunds the gateway hasn't confirmed. An order with a ticket
+    # already scanned in is left for the owner (reported as `admitted`), never retried forever.
     todo = list(
         await db.scalars(
             select(Order.id)
             .where(
-                Order.show_id == show.id,
-                (Order.status == OrderStatus.PAID)
+                Order.show_id == sid,
+                ((Order.status == OrderStatus.PAID) & ~_scanned())
                 | (
                     (Order.status == OrderStatus.REFUNDED)
                     & Order.refund_id.is_(None)
                     & Order.razorpay_payment_id.is_not(None)
                 ),
             )
-            .order_by(Order.paid_at)
+            .order_by((Order.status == OrderStatus.PAID).desc(), Order.paid_at)
             .limit(REFUND_BATCH)
         )
     )
-    when = show.starts_at.astimezone(IST).strftime("%a %d %b, %I:%M %p")
     for order_id in todo:
-        order = await order_svc.refund_order(db, gateway, order_id, order_svc.SHOW_CANCELLED)
-        if order.channel != OrderChannel.ONLINE or order.user_id is None:
-            continue  # counter buyers get their cash back at the box office
-        emailed = await db.scalar(
-            select(EmailOutbox.id).where(
-                EmailOutbox.order_id == order.id, EmailOutbox.kind == "show_cancelled"
+        try:
+            await order_svc.refund_order(db, gateway, order_id, order_svc.SHOW_CANCELLED)
+        except ApiError as e:
+            if e.code != "already_admitted":  # a scan landed meanwhile: leave it to the owner
+                raise
+    # Every online buyer refunded for this cancellation gets one email: this pass also covers a
+    # call that died after a refund, and payments `confirm` refunded after the cancel. The
+    # unique index keeps overlapping calls to one email per order.
+    unmailed = (
+        await db.execute(
+            select(Order, User)
+            .join(User, User.id == Order.user_id)
+            .where(
+                Order.show_id == sid,
+                Order.status == OrderStatus.REFUNDED,
+                Order.refund_reason == order_svc.SHOW_CANCELLED,
+                Order.channel == OrderChannel.ONLINE,  # counter buyers: cash at the box office
+                ~select(EmailOutbox.id)
+                .where(EmailOutbox.order_id == Order.id, EmailOutbox.kind == "show_cancelled")
+                .exists(),
             )
         )
-        buyer = await db.get(User, order.user_id)
-        if emailed is None and buyer is not None:
-            outbox.queue(
-                db, to=buyer.email, kind="show_cancelled", order_id=order.id,
-                subject=f"Cancelled: {film.title}, {when}",
-                text=(
-                    f"{cinema.name} has cancelled {film.title} on {when}.\n\n"
-                    f"Their reason: {reason}\n\n"
-                    f"We've refunded {rupees(order.total_paise)} in full to the way you paid. "
-                    "It reaches your account in 5 to 7 working days.\n\n"
-                    f"Your order: {web_url.rstrip('/')}/checkout/{order.id}"
-                ),
-            )  # fmt: skip
-            await db.commit()
+    ).tuples()
+    for order, buyer in unmailed:
+        await outbox.queue_once(
+            db, to=buyer.email, kind="show_cancelled", order_id=order.id,
+            subject=f"Cancelled: {title}, {when}",
+            text=(
+                f"{place} has cancelled {title} on {when}.\n\n"
+                f"Their reason: {why}\n\n"
+                f"We've refunded {rupees(order.total_paise)} in full to the way you paid. "
+                "It reaches your account in 5 to 7 working days.\n\n"
+                f"Your order: {web_url.rstrip('/')}/checkout/{order.id}"
+            ),
+        )  # fmt: skip
+    await db.commit()
     mails = list(
         await db.scalars(
             select(EmailOutbox.id)
             .join(Order, Order.id == EmailOutbox.order_id)
-            .where(Order.show_id == show.id, EmailOutbox.kind == "show_cancelled")
+            .where(Order.show_id == sid, EmailOutbox.kind == "show_cancelled")
         )
     )
     await outbox.deliver(db, mailer, mails, now=now)
-    return await cancel_state(db, show.id)
+    return await cancel_state(db, sid)
 
 
 async def cancel_state(db: AsyncSession, show_id: uuid.UUID) -> CancelResult:
@@ -417,10 +445,18 @@ async def cancel_state(db: AsyncSession, show_id: uuid.UUID) -> CancelResult:
         )
     ).tuples()
     refunded = [o for o in orders if o.status == OrderStatus.REFUNDED]
+    admitted = set(
+        await db.scalars(
+            select(Order.id).where(
+                Order.show_id == show_id, Order.status == OrderStatus.PAID, _scanned()
+            )
+        )
+    )
     return CancelResult(
         refunded=len(refunded),
         refunded_paise=sum(o.total_paise for o in refunded),
         refund_pending=sum(1 for o in refunded if o.refund_id is None and o.razorpay_payment_id),
-        remaining=sum(1 for o in orders if o.status == OrderStatus.PAID),
+        remaining=sum(1 for o in orders if o.status == OrderStatus.PAID and o.id not in admitted),
+        admitted=len(admitted),
         emails={status: n for status, n in statuses},
     )

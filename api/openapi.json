@@ -428,6 +428,12 @@
       "CancelResult": {
         "description": "Where a cancellation stands. Call cancel again while `remaining` or `refund_pending` is\nabove 0, or emails are `queued`: it carries on from where it stopped.",
         "properties": {
+          "admitted": {
+            "default": 0,
+            "description": "Paid orders with a ticket already scanned in: not refunded here.",
+            "title": "Admitted",
+            "type": "integer"
+          },
           "emails": {
             "additionalProperties": {
               "type": "integer"

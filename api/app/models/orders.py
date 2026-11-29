@@ -16,6 +16,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -123,6 +124,12 @@ class EmailOutbox(UuidMixin, CreatedMixin, Base):
     __table_args__ = (
         Index("ix_email_outbox_created_at", "created_at"),
         Index("ix_email_outbox_status", "status"),
+        Index(
+            "uq_email_outbox_cancelled_order",
+            "order_id",
+            unique=True,
+            postgresql_where=text("kind = 'show_cancelled'"),
+        ),  # fmt: skip
         CheckConstraint(
             "status in ('queued', 'sent', 'failed', 'not_sent', 'logged', 'skipped')",
             name="status",

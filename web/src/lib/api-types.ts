@@ -1202,6 +1202,12 @@ export interface components {
          */
         CancelResult: {
             /**
+             * Admitted
+             * @description Paid orders with a ticket already scanned in: not refunded here.
+             * @default 0
+             */
+            admitted: number;
+            /**
              * Emails
              * @description Buyer emails by status: sent, queued, failed, not_sent (SMTP off), logged (local), skipped (demo accounts).
              */

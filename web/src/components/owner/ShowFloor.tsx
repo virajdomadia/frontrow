@@ -328,7 +328,7 @@ function Receipt({ bundle, onClose }: { bundle: TicketBundle | null; onClose: ()
   );
 }
 
-type CancelResult = { refunded: number; refunded_paise: number; refund_pending: number; remaining: number; emails?: Record<string, number> };
+type CancelResult = { refunded: number; refunded_paise: number; refund_pending: number; remaining: number; admitted?: number; emails?: Record<string, number> };
 
 const EMAIL_WORDS: Record<string, string> = {
   sent: "sent",
@@ -371,7 +371,9 @@ function CancelDialog({ open, show, onClose, onDone }: { open: boolean; show: Ow
       onDone(
         `${show.film.title} at ${showTime(show.starts_at)} is cancelled. ${r.refunded} ${r.refunded === 1 ? "order" : "orders"} refunded (${rupees(
           r.refunded_paise,
-        )})${r.refund_pending ? `, ${r.refund_pending} still waiting on the bank` : ""}. Buyer emails: ${mail || "none"}. Counter buyers get cash back at the box office.`,
+        )})${r.refund_pending ? `, ${r.refund_pending} still waiting on the bank` : ""}. Buyer emails: ${mail || "none"}. Counter buyers get cash back at the box office.${
+          r.admitted ? ` ${r.admitted} ${r.admitted === 1 ? "order has" : "orders have"} a ticket already scanned in and ${r.admitted === 1 ? "was" : "were"} not refunded: settle ${r.admitted === 1 ? "it" : "them"} at the counter.` : ""
+        }`,
       );
       onClose();
     } catch (err) {
