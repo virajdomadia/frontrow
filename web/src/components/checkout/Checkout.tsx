@@ -105,7 +105,7 @@ export function Checkout({ initial }: { initial: Order }) {
       settle(await send<Order>("POST", `/orders/${order.id}/demo-pay`));
     } catch (e) {
       setPhase("idle");
-      setError(messageOf(e, "The payment didn't go through. No money was taken — try again."));
+      setError(messageOf(e, "The payment didn't go through. No money was taken. Try again."));
     }
   }
 
@@ -147,7 +147,7 @@ export function Checkout({ initial }: { initial: Order }) {
       },
     });
     rzp.on("payment.failed", (r) => {
-      setError(`${r.error?.description ?? "The payment failed"}. No money was taken — try again.`);
+      setError(`${r.error?.description ?? "The payment failed"}. No money was taken. Try again.`);
     });
     rzp.open();
   }
@@ -175,7 +175,7 @@ export function Checkout({ initial }: { initial: Order }) {
           {order.status === "paid"
             ? "You're in"
             : order.status === "refunded"
-              ? "Sorry — those seats went"
+              ? "Sorry, those seats went"
               : order.status === "expired"
                 ? "This checkout expired"
                 : order.status === "failed"
@@ -261,7 +261,7 @@ export function Checkout({ initial }: { initial: Order }) {
               <>
                 {order.gateway === "demo" && (
                   <p className="rounded-btn border border-dashed border-ink/30 px-3 py-2 text-[13px] text-ink-2">
-                    <b className="text-ink">Demo payment.</b> Test mode — no money moves. Pay confirms the order through the same
+                    <b className="text-ink">Demo payment.</b> Test mode: no money moves. Pay confirms the order through the same
                     server path a Razorpay webhook takes. With Razorpay keys set, this opens Razorpay Checkout (test card 4111 1111
                     1111 1111, UPI success@razorpay).
                   </p>
@@ -284,7 +284,7 @@ export function Checkout({ initial }: { initial: Order }) {
                   {phase === "confirming"
                     ? slow
                       ? "Your bank has confirmed; we're waiting for the final word. Keep this page open."
-                      : "Hold tight — issuing your tickets."
+                      : "Hold tight, issuing your tickets."
                     : order.gateway === "razorpay"
                       ? "Razorpay test mode · card 4111 1111 1111 1111, any future date, any CVV · or UPI success@razorpay"
                       : "Signed in as " + order.customer.email}
@@ -326,6 +326,15 @@ function Outcome({ order, holdLapsed }: { order: Order; holdLapsed: boolean }) {
     case "paid":
       return <p className={p}>Payment received and your tickets are issued.</p>;
     case "refunded":
+      if (order.voided)
+        return (
+          <p className={p}>
+            {order.refund_reason === "show_cancelled"
+              ? "The cinema cancelled this show before your payment came through"
+              : `${order.seats.length === 1 ? "That seat" : "One of those seats"} went before your payment came through`}
+            , so we never took the {rupees(order.total_paise)}. Your bank releases the hold on its own, usually within a few working days.
+          </p>
+        );
       if (order.refund_reason === "support")
         return (
           <p className={p}>
@@ -351,14 +360,14 @@ function Outcome({ order, holdLapsed }: { order: Order; holdLapsed: boolean }) {
           {order.seats.length === 1 ? "that seat" : "one of those seats"}
           {order.refund_reason === "seat_unavailable" ? " off sale" : ""}. We never sell a seat twice, so{" "}
           {order.refund_pending
-            ? `your ${rupees(order.total_paise)} refund is in progress — we're retrying it with the bank and it reaches your account in 5–7 working days after that.`
-            : `we refunded your ${rupees(order.total_paise)} in full — it reaches your account in 5–7 working days.`}
+            ? `your ${rupees(order.total_paise)} refund is in progress. We're retrying it with the bank, and it reaches your account 5 to 7 working days after that.`
+            : `we refunded your ${rupees(order.total_paise)} in full. It reaches your account in 5 to 7 working days.`}
         </p>
       );
     case "expired":
       return (
         <p className={p}>
-          Checkout stays open for 15 minutes. Nothing was charged and the seats went back on sale — they may still be free.
+          Checkout stays open for 15 minutes. Nothing was charged and the seats went back on sale; they may still be free.
         </p>
       );
     case "failed":

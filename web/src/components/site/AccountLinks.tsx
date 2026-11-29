@@ -10,8 +10,9 @@ import { cn } from "@/lib/utils";
 
 /**
  * Who's signed in, read in the browser so the catalogue pages around it stay statically cached.
- * Signed out: "Sign in". Signed in: the account's doors — Cinema console (business access),
- * Staff (staff flag) — and "Sign out". One email = one person, so a customer link is always there.
+ * Signed out: "Sign in". Signed in: the account's doors (Cinema console for business access,
+ * Staff for the staff flag; each left out inside its own console, whose nav already has it) and
+ * "Sign out". One email = one person, so a customer link is always there.
  */
 export function AccountLinks({ compact = false }: { compact?: boolean }) {
   const router = useRouter();
@@ -58,12 +59,12 @@ export function AccountLinks({ compact = false }: { compact?: boolean }) {
   const first = me.name.split(/[\s(]/)[0] || "You";
   return (
     <span className="inline-flex items-center gap-4">
-      {me.businesses.length > 0 && (
+      {me.businesses.length > 0 && !path.startsWith("/owner") && (
         <Link href="/owner" className={link}>
           {compact ? "Console" : "Cinema console"}
         </Link>
       )}
-      {me.is_staff && (
+      {me.is_staff && !path.startsWith("/staff/") && (
         <Link href="/staff/businesses?status=pending" className={link}>
           Staff
         </Link>

@@ -270,8 +270,12 @@ class RecentOrder(ApiModel):
 class OwnerToday(ApiModel):
     date: date
     shows: list[OwnerShow]
-    tickets: int
-    revenue_paise: int
+    tickets: int = Field(description="Sold for today's shows, whenever they were booked.")
+    revenue_paise: int = Field(description="Ticket sales for today's shows, before the fee.")
+    booked_tickets: int = Field(
+        description="Tickets booked today (IST), for any show: the marketplace's 'today'."
+    )
+    booked_paise: int = Field(description="Ticket sales booked today, before the fee.")
     recent: list[RecentOrder] = Field(description="Today's latest sales, newest first.")
 
 

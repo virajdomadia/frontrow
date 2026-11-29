@@ -84,7 +84,7 @@ export default async function BookingsPage({ params }: Props) {
                   <td className="px-4 py-3 font-cond text-[17px] font-bold tracking-[.03em]">{b.seats.join(", ")}</td>
                   <td className="px-4 py-3 text-ink-2">{b.tier_labels.join(" / ")}</td>
                   <td className="px-4 py-3 text-right font-semibold tabular-nums">{rupees(b.amount_paise)}</td>
-                  <td className="px-4 py-3 text-ink-2">{b.payment_method ?? "—"}</td>
+                  <td className="px-4 py-3 text-ink-2">{b.payment_method ?? "-"}</td>
                   <td className="px-4 py-3 whitespace-nowrap text-ink-2">{stamp(b.paid_at)}</td>
                   <td className="px-4 py-3 text-right tabular-nums">
                     {b.checked_in}/{b.seats.length}

@@ -1,7 +1,7 @@
 """B1: the seed — idempotent and non-destructive, believable halls, demo bookings."""
 
 import uuid
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
 from sqlalchemy import func, select
@@ -13,7 +13,7 @@ from app.seed import check_no_overlap, seed
 from app.seed.content import DEMO_CUSTOMER, FILMS, RETIRED_FILMS
 from app.services import demo
 from app.services.orders import my_tickets
-from app.services.schedules import BOOKER_DOMAIN, _Batch, ends
+from app.services.schedules import BOOKER_DOMAIN, IST, _Batch, ends, materialise
 
 pytestmark = pytest.mark.db
 
@@ -177,3 +177,32 @@ async def test_reset(db_engine: AsyncEngine, db: AsyncSession) -> None:
     await seed(db_engine, now=now)
     report = await seed(db_engine, now=now, reset=True)
     assert report["new_shows"] > 50
+
+
+async def test_no_sales_before_release_then_bookings_open_on_release_day(
+    db_engine: AsyncEngine, db: AsyncSession
+) -> None:
+    """Nobody can book a coming-soon film, so the seed sells none of it; on release day its
+    shows fill like the rest. Seeded bookings each have their own time, none in the future."""
+    now = datetime.now(UTC)
+    await seed(db_engine, now=now)
+    sold = (
+        select(func.count(Ticket.id))
+        .join(Show, Show.id == Ticket.show_id)
+        .join(Film, Film.id == Show.film_id)
+    )
+    coming = await db.scalar(select(Film).where(Film.status == FilmStatus.COMING_SOON).where(
+        Film.id.in_(select(Show.film_id))).order_by(Film.release_date).limit(1))  # fmt: skip
+    assert coming is not None
+    assert await db.scalar(sold.where(Film.status == FilmStatus.COMING_SOON)) == 0
+    booker = select(User.id).where(User.email.like(f"%{BOOKER_DOMAIN}"))
+    times = [
+        t for t in await db.scalars(select(Order.paid_at).where(Order.user_id.in_(booker))) if t
+    ]
+    assert max(times) <= now and len(set(times)) > len(times) / 2
+
+    release = datetime.combine(coming.release_date, time(9), IST)
+    await materialise(db, now=release)
+    await db.refresh(coming)
+    assert coming.status == FilmStatus.NOW_SHOWING
+    assert (await db.scalar(sold.where(Film.id == coming.id, Show.starts_at > release)) or 0) > 0

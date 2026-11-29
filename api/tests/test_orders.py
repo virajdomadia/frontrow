@@ -19,7 +19,7 @@ from pydantic import SecretStr
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from app.models import Order, OrderSeat, Screen, Show, ShowPrice, Ticket, User
+from app.models import EmailOutbox, Order, OrderSeat, Screen, Show, ShowPrice, Ticket, User
 from app.models.enums import OrderStatus, ShowStatus
 from app.seed import seed
 from app.services import orders as svc
@@ -427,10 +427,11 @@ async def test_a_failed_capture_leaves_the_order_unpaid_and_logs_why(
         assert stub.captures == [("pay_bad", order["total_paise"])]
 
 
-async def test_paid_after_the_show_was_cancelled_refunds_a_captured_payment(
+async def test_paid_after_the_show_was_cancelled_is_never_captured(
     db_engine: AsyncEngine, db: AsyncSession, db_app: FastAPI
 ) -> None:
-    """Only `payment.authorized` arrives, after the cinema cancelled: capture, then refund."""
+    """Only `payment.authorized` arrives, after the cinema cancelled: not captured (Razorpay
+    voids it, no fee, nothing to refund), the order reads refunded, the buyer gets the email."""
     await seed(db_engine, now=datetime.now(UTC))
     stub = use_razorpay(db_app)
     showtime, _, free = await grid_showtime(db)
@@ -443,8 +444,69 @@ async def test_paid_after_the_show_was_cancelled_refunds_a_captured_payment(
     async with tab(db_app) as razorpay:
         assert (await razorpay.post("/webhooks/razorpay", content=body, headers=headers)).is_success
     done = await db.get(Order, uuid.UUID(order["id"]), populate_existing=True)
-    assert done is not None and done.status == OrderStatus.REFUNDED and done.refund_id
-    assert stub.captures == stub.refunds == [("pay_cx", order["total_paise"])]
+    assert done is not None and done.status == OrderStatus.REFUNDED
+    assert done.refund_reason == svc.SHOW_CANCELLED and done.refund_id == svc.VOIDED
+    assert stub.captures == stub.refunds == []
+    mail = await db.scalar(select(EmailOutbox).where(EmailOutbox.order_id == done.id))
+    assert mail is not None and mail.kind == "show_cancelled" and "never taken" in mail.body
+
+
+async def test_a_second_payment_on_a_paid_order_is_never_kept(
+    db_engine: AsyncEngine, db: AsyncSession, db_app: FastAPI
+) -> None:
+    """A late UPI collect or a second tab: one order, two payments. The first sells; another
+    is left uncaptured (Razorpay voids it), or refunded if it arrives already captured."""
+    await seed(db_engine, now=datetime.now(UTC))
+    stub = use_razorpay(db_app)
+    showtime, _, free = await grid_showtime(db)
+    async with signed_in(db_app) as c:
+        order = await hold_and_order(c, showtime, [free["classic"][14]])
+        stub.payment_status = "authorized"
+        url = f"/orders/{order['id']}/verify"
+        assert (await c.post(url, json=verify_body(order, "pay_one"))).json()["status"] == "paid"
+        total = order["total_paise"]
+        async with tab(db_app) as razorpay:
+            body, headers = webhook(order, "pay_two", "evt_two", "payment.authorized")
+            assert (
+                await razorpay.post("/webhooks/razorpay", content=body, headers=headers)
+            ).is_success
+            assert stub.captures == [("pay_one", total)] and stub.refunds == []
+            body, headers = webhook(order, "pay_three", "evt_three", "payment.captured")
+            assert (
+                await razorpay.post("/webhooks/razorpay", content=body, headers=headers)
+            ).is_success
+            assert stub.refunds == [("pay_three", total)]
+        stub.payment_status = "authorized"
+        again = await c.post(url, json=verify_body(order, "pay_two"))
+        assert again.status_code == 200 and again.json()["status"] == "paid"
+        assert stub.captures == [("pay_one", total)]
+    done = await db.get(Order, uuid.UUID(order["id"]), populate_existing=True)
+    assert done is not None and done.razorpay_payment_id == "pay_one"
+
+
+async def test_authorized_webhook_after_a_refund_is_a_no_op(
+    db_engine: AsyncEngine, db: AsyncSession, db_app: FastAPI
+) -> None:
+    """Webhooks trail Checkout: `payment.authorized` for a payment already sold and refunded
+    answers 2xx (no capture, no 503 for Razorpay to retry for a day)."""
+    await seed(db_engine, now=datetime.now(UTC))
+    stub = use_razorpay(db_app)
+    showtime, _, free = await grid_showtime(db)
+    async with signed_in(db_app) as c:
+        order = await hold_and_order(c, showtime, [free["classic"][15]])
+        stub.payment_status = "authorized"
+        url = f"/orders/{order['id']}/verify"
+        assert (await c.post(url, json=verify_body(order, "pay_r"))).json()["status"] == "paid"
+        await svc.refund_order(db, db_app.state.gateway, uuid.UUID(order["id"]), svc.SUPPORT)
+        stub.payment_status = "refunded"  # as Razorpay reports it now
+        async with tab(db_app) as razorpay:
+            for event_id in ("evt_r1", "evt_r2"):
+                body, headers = webhook(order, "pay_r", event_id, "payment.authorized")
+                hook = await razorpay.post("/webhooks/razorpay", content=body, headers=headers)
+                assert hook.status_code == 200, hook.text
+        again = await c.post(url, json=verify_body(order, "pay_r"))
+        assert again.status_code == 200 and again.json()["status"] == "refunded"
+    assert len(stub.captures) == 1 and stub.refunds == [("pay_r", order["total_paise"])]
 
 
 async def test_capture_adopts_one_razorpay_already_made() -> None:

@@ -97,7 +97,7 @@ export function BulkShowForm({
       <div className="fr-stub grid justify-items-start gap-3 p-6 text-ink">
         <h2 className="font-cond text-2xl font-bold uppercase">{screens.length ? "No films to schedule" : "Add a screen first"}</h2>
         <p className="text-ink-2">
-          {screens.length ? "The catalogue is empty — request a film from staff." : "Shows run on a screen. Add a cinema and its screens, then come back."}
+          {screens.length ? "The catalogue is empty. Request a film from staff." : "Shows run on a screen. Add a cinema and its screens, then come back."}
         </p>
         <Link href={screens.length ? "/owner/films" : "/owner/cinemas"} className={buttonVariants({ size: "sm" })}>
           {screens.length ? "Request a film" : "Set up cinemas"}
@@ -135,7 +135,7 @@ export function BulkShowForm({
           <select value={filmId} onChange={(e) => setFilmId(e.target.value)} className={field.input}>
             {films.map((f) => (
               <option key={f.id} value={f.id}>
-                {f.title} ({f.cert ?? "not yet certified"}, {f.runtime_min ? `${f.runtime_min} min` : "runtime TBA"}){f.status === "coming_soon" ? " — coming soon" : ""}
+                {f.title} ({f.cert ?? "not yet certified"}, {f.runtime_min ? `${f.runtime_min} min` : "runtime TBA"}){f.status === "coming_soon" ? ", coming soon" : ""}
               </option>
             ))}
           </select>
@@ -262,7 +262,7 @@ export function BulkShowForm({
 
       {screen && (
         <fieldset className="border-0 p-0">
-          <legend className={field.legend}>Ticket price per tier (₹) — customers also pay a ₹30 fee</legend>
+          <legend className={field.legend}>Ticket price per tier (₹). Customers also pay a ₹30 fee</legend>
           <div className="grid gap-3 sm:grid-cols-3">
             {screen.tiers.map((t) => (
               <label key={t.key} className={field.label}>

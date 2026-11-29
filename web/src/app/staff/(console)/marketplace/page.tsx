@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import { clock } from "@/components/owner/format";
 import { Card, Empty, PageHead, Tabs } from "@/components/staff/ui";
 import { api } from "@/lib/api";
-import { rupees } from "@/lib/format";
+import { rupees, showTime } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Marketplace" };
 
@@ -50,15 +49,20 @@ export default async function MarketplacePage({ searchParams }: Props) {
   const period: Period = PERIODS.includes(raw as Period) ? (raw as Period) : "today";
   const m = await api("/staff/marketplace", { auth: true, searchParams: { period } });
   const tiles = [
-    { label: "Tickets sold", value: m.tickets.toLocaleString("en-IN"), sub: `${m.orders.toLocaleString("en-IN")} ${m.orders === 1 ? "booking" : "bookings"}` },
-    { label: "Sales", value: rupees(m.sales_paise), sub: m.counter_paise ? `${rupees(m.counter_paise)} cash at box offices` : "all online" },
-    { label: "Frontrow fee", value: rupees(m.fee_paise), sub: m.sales_paise ? `${((m.fee_paise / m.sales_paise) * 100).toFixed(1)}% of sales` : "no sales yet" },
+    { label: "Tickets booked", value: m.tickets.toLocaleString("en-IN"), sub: `${m.orders.toLocaleString("en-IN")} ${m.orders === 1 ? "booking" : "bookings"}, for any show` },
+    {
+      label: "Ticket sales",
+      value: rupees(m.sales_paise),
+      sub: `Before the fee; ${m.counter_paise ? `${rupees(m.counter_paise)} cash at box offices` : "all online"}`,
+    },
+    // A flat ₹30 per online ticket, so as a share of sales it moves with the price mix: say what it is.
+    { label: "Frontrow fee", value: rupees(m.fee_paise), sub: "₹30 on each ticket booked online" },
   ];
   return (
     <>
       <PageHead
         title="Marketplace"
-        sub={`Paid bookings across every cinema; refunds are left out. Updated ${clock(m.cached_at)}, refreshed every minute.`}
+        sub={`Bookings paid ${period === "today" ? "since midnight (IST)" : `in the ${LABEL[period].toLowerCase()}`} across every cinema, whatever the show date; refunds are left out. Updated ${showTime(m.cached_at)}, refreshed every minute.`}
       />
       <Tabs current={period} items={PERIODS.map((p) => ({ key: p, href: `/staff/marketplace?period=${p}`, label: LABEL[p] }))} />
       {m.orders === 0 ? (

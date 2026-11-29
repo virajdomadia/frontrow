@@ -82,6 +82,11 @@ class Order(ApiModel):
         "`seat_unavailable` (the cinema took it off sale)."
     )
     refund_pending: bool = Field(description="Refunded, but the gateway hasn't taken it yet.")
+    voided: bool = Field(
+        default=False,
+        description="Never captured (the seats couldn't sell when it arrived): the bank releases "
+        "the hold itself, so there is no refund to wait for.",
+    )
     gateway: GatewayMode = Field(
         description="`razorpay` → open Razorpay Checkout with `key_id`; `demo` → no keys are "
         "configured, pay with `POST /orders/{id}/demo-pay` (test mode, no money moves)."
@@ -103,6 +108,11 @@ class TicketOut(ApiModel):
 class TicketBundle(ApiModel):
     order: Order
     tickets: list[TicketOut]
+    emailed: bool = Field(
+        default=False,
+        description="The ticket link was emailed to the customer: false while this site has no "
+        "SMTP, and for demo accounts, so the page never claims an email that didn't go.",
+    )
 
 
 class TicketGroup(ApiModel):

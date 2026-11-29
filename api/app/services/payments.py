@@ -91,7 +91,7 @@ class RazorpayGateway:
             log.error("razorpay order.create failed: %s", why(e))
             raise ApiError(
                 "payment_unavailable",
-                "Payments are unavailable right now. Your seats are still held — try again.",
+                "Payments are unavailable right now. Your seats are still held, so try again.",
                 status=503,
             ) from e
 
@@ -103,7 +103,8 @@ class RazorpayGateway:
         """Capture an `authorized` payment before selling, rather than rely on auto-capture
         timing: Razorpay won't refund an uncaptured payment. Razorpay refuses a second capture
         ("already been captured"), so on a refusal the payment itself decides: `captured`
-        (auto-capture or a concurrent confirm got there first) is success."""
+        (auto-capture or a concurrent confirm got there first) or `refunded` (captured, then
+        refunded meanwhile) is success."""
         try:
             async with self._client() as client:
                 res = await client.post(
@@ -113,7 +114,7 @@ class RazorpayGateway:
                 if res.is_success:
                     return
                 seen = await client.get(f"/payments/{payment_id}")
-            if seen.is_success and seen.json().get("status") == "captured":
+            if seen.is_success and seen.json().get("status") in ("captured", "refunded"):
                 return
             res.raise_for_status()  # log the capture's own refusal
         except (httpx.HTTPError, ValueError) as e:

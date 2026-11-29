@@ -14,7 +14,7 @@ type Detector = { detect: (source: HTMLVideoElement) => Promise<Detected[]> };
 type DetectorCtor = new (opts: { formats: string[] }) => Detector;
 
 const LOOK: Record<CheckInResult["result"], { box: string; title: string }> = {
-  valid: { box: "border-[#1f6e57] bg-[#dff3ea] text-[#0f4434]", title: "Valid — let them in" },
+  valid: { box: "border-[#1f6e57] bg-[#dff3ea] text-[#0f4434]", title: "Valid: let them in" },
   used: { box: "border-[#a35a12] bg-[#fbead3] text-[#5c3008]", title: "Already used" },
   wrong_show: { box: "border-red-dark bg-[#fbe0e2] text-[#6d1018]", title: "Wrong show" },
   invalid: { box: "border-red-dark bg-[#fbe0e2] text-[#6d1018]", title: "Not a ticket" },
@@ -82,7 +82,7 @@ export function DoorScanner({ showId, initialAdmitted, sold }: { showId: string;
       }
       setCameraOn(true);
     } catch {
-      setCameraError("The camera isn't available — allow camera access, or type the code below.");
+      setCameraError("The camera isn't available. Allow camera access, or type the code below.");
     }
   }
 
@@ -139,7 +139,7 @@ export function DoorScanner({ showId, initialAdmitted, sold }: { showId: string;
               <p className="text-xs opacity-70">Scan #{scans}</p>
             </>
           ) : (
-            <p className="text-lg">Ready — scan an M-ticket QR or type its code.</p>
+            <p className="text-lg">Ready. Scan an M-ticket QR or type its code.</p>
           )}
         </div>
         {error && (
@@ -173,7 +173,7 @@ export function DoorScanner({ showId, initialAdmitted, sold }: { showId: string;
         {/* The code field comes first; the camera only where this browser can read QR codes. */}
         {supported === false ? (
           <p className="text-sm text-ink-3">
-            This browser can&apos;t read QR codes from the camera — type or paste the code (Chrome on Android can scan).
+            This browser can&apos;t read QR codes from the camera. Type or paste the code (Chrome on Android can scan).
           </p>
         ) : (
           <div className="grid gap-2">

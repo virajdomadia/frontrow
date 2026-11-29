@@ -14,7 +14,7 @@ export default async function ScheduleShowsPage({ searchParams }: Props) {
     <>
       <PageHead
         title="Schedule shows"
-        sub="Every show in the range is created at once — or none, if any of them would overlap another show on the screen."
+        sub="Every show in the range is created at once, or none if any of them would overlap another show on the screen."
         back={{ href: "/owner/shows", label: "Shows" }}
       />
       <BulkShowForm

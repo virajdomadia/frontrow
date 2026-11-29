@@ -8,6 +8,10 @@ import { fromSnapshot, mergeSnapshot, type SeatSnapshot, type SeatState } from "
 export const POLL_MS = 5_000;
 /** Stream errors in a row (without one good event) before the map falls back to polling. */
 const STREAM_FAILS = 2;
+/** No pointer, key or touch on the page for this long: live updates pause until the next one.
+ *  An unattended open tab otherwise holds a stream (a function and Redis commands) all day. */
+export const IDLE_MS = 10 * 60_000;
+const ACTIVITY = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "focus"] as const;
 
 /**
  * Live seat state for one hall (04 §3, L1): `base` is `/shows/{id}`, or the landing page's
@@ -15,7 +19,8 @@ const STREAM_FAILS = 2;
  * sale or lapse, and nothing while the hall is quiet. If the stream can't be had (no EventSource, the API answers 503, or it fails twice in
  * a row), the hook polls `GET {base}/seats` every 5 s instead. Either way snapshots merge by
  * version, so an older one never overwrites a newer one. A hidden tab closes the stream (and
- * stops polling) and catches up the moment it's visible again.
+ * stops polling) and catches up the moment it's visible again; so does a tab nobody has touched
+ * for IDLE_MS (`paused`), which resumes on the next pointer, key or touch.
  */
 export function useSeatState(base: string, initial: SeatSnapshot) {
   const [state, setState] = useState<SeatState>(() => fromSnapshot(initial));
@@ -23,6 +28,7 @@ export function useSeatState(base: string, initial: SeatSnapshot) {
   const [offset, setOffset] = useState(() => clockOffset(initial.server_time, Date.now()));
   const [stale, setStale] = useState(false);
   const [polling, setPolling] = useState(false);
+  const [paused, setPaused] = useState(false);
   const inFlight = useRef<AbortController | null>(null);
   const latest = useRef(initial.v);
 
@@ -92,17 +98,36 @@ export function useSeatState(base: string, initial: SeatSnapshot) {
       source = null;
       window.clearInterval(timer);
     };
+    let lastActive = Date.now();
+    let idle = false;
     const onVisible = () => {
       if (document.visibilityState !== "visible") return close();
+      lastActive = Date.now();
+      idle = false;
+      setPaused(false);
       void refresh();
       open();
     };
+    const onActivity = () => {
+      lastActive = Date.now();
+      if (idle && document.visibilityState === "visible") onVisible();
+    };
+    const idleCheck = window.setInterval(() => {
+      if (!idle && Date.now() - lastActive > IDLE_MS) {
+        idle = true;
+        setPaused(true);
+        close();
+      }
+    }, 30_000);
 
     open();
     document.addEventListener("visibilitychange", onVisible);
+    for (const e of ACTIVITY) window.addEventListener(e, onActivity, { passive: true });
     return () => {
       close();
+      window.clearInterval(idleCheck);
       document.removeEventListener("visibilitychange", onVisible);
+      for (const e of ACTIVITY) window.removeEventListener(e, onActivity);
       inFlight.current?.abort();
     };
   }, [base, refresh, take]);
@@ -116,5 +141,5 @@ export function useSeatState(base: string, initial: SeatSnapshot) {
     });
   }, []);
 
-  return { state, snapshot, offset, stale, polling, refresh, markHeld };
+  return { state, snapshot, offset, stale, polling, paused, refresh, markHeld };
 }

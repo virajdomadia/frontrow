@@ -28,7 +28,7 @@ type Props = {
 };
 
 const HOLD_COPY = "Your 10-minute hold starts with your first seat";
-const HELD_COPY = "Held for you — pay before the clock runs out";
+const HELD_COPY = "Held for you. Pay before the clock runs out";
 
 /**
  * The cream ticket stub (direction B). Desktop: a paper card beside the map that fills as you
@@ -39,7 +39,7 @@ export function Stub(p: Props) {
   const warn =
     p.notice.startsWith("Up to") ||
     / is (sold|held|not on sale)/.test(p.notice) ||
-    /taken|ended|up —|Couldn't|unavailable|closed|Too many/.test(p.notice);
+    /taken|ended|are up|Couldn't|unavailable|closed|Too many/.test(p.notice);
   const cta = p.proceeding ? "Starting checkout…" : n ? `Proceed to pay ${rupees(p.total)}` : "Pick seats to continue";
   const hint = p.holding ? HELD_COPY : HOLD_COPY;
   const clock = p.holding ? p.clock : "--:--"; // no hold yet: not a clock that reads expired

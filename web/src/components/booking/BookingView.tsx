@@ -34,7 +34,7 @@ type Toast = { text: string; tone: "warn" | "info"; key: number };
 export function BookingView({ show, layout, snapshot: initial }: { show: ShowDetail; layout: Layout; snapshot: SeatSnapshot }) {
   const router = useRouter();
   const index = useMemo(() => indexLayout(layout), [layout]);
-  const { state, snapshot, offset, stale, polling, refresh, markHeld } = useSeatState(`/shows/${show.id}`, initial);
+  const { state, snapshot, offset, stale, polling, paused, refresh, markHeld } = useSeatState(`/shows/${show.id}`, initial);
 
   const [selected, setSelected] = useState<string[]>(() => initial.mine);
   // Coming back to a hold you already have skips the question; otherwise ask first (R5).
@@ -74,7 +74,7 @@ export function BookingView({ show, layout, snapshot: initial }: { show: ShowDet
   useEffect(() => {
     const r = reconcile(selectedRef.current, snapshot.mine, adding.current, removing.current);
     if (r.selected.join() !== selectedRef.current.join()) setSelected(r.selected);
-    if (r.lost.length) say(`Your hold on ${r.lost.map(nameOf).join(", ")} ended — ${r.lost.length === 1 ? "it's" : "they're"} back on sale`);
+    if (r.lost.length) say(`Your hold on ${r.lost.map(nameOf).join(", ")} ended: ${r.lost.length === 1 ? "it's" : "they're"} back on sale`);
     if (snapshot.mine.length && snapshot.mine_expires_at) setExpiresAt(snapshot.mine_expires_at);
     else if (!snapshot.mine.length && !adding.current.size) setExpiresAt(null);
   }, [snapshot, nameOf, say]);
@@ -141,12 +141,12 @@ export function BookingView({ show, layout, snapshot: initial }: { show: ShowDet
             const taken = ((e.body.details as { taken?: string[] } | undefined)?.taken ?? ids).filter(Boolean);
             setSelected((s) => s.filter((x) => !taken.includes(x)));
             markHeld(taken);
-            say(`${takenNames(taken, nameOf)} — the rest of your seats are still yours`);
+            say(`${takenNames(taken, nameOf)}. The rest of your seats are still yours`);
           } else {
             setSelected((s) => s.filter((x) => !ids.includes(x)));
             say(
               e instanceof ApiRequestError && e.body.code === "show_closed"
-                ? "This show has started — booking is closed"
+                ? "This show has started, so booking is closed"
                 : messageOf(e, "Couldn't hold that seat. Try again."),
             );
           }
@@ -206,7 +206,7 @@ export function BookingView({ show, layout, snapshot: initial }: { show: ShowDet
       if (!selectedRef.current.length) return;
       setSelected([]);
       setExpiresAt(null);
-      say("Your seats were released — 10 minutes are up. Pick again to hold them.");
+      say("Your seats were released: 10 minutes are up. Pick again to hold them.");
       void refresh();
     },
   });
@@ -304,7 +304,7 @@ export function BookingView({ show, layout, snapshot: initial }: { show: ShowDet
         )}
         {short && (
           <p role="status" className="mt-3 rounded-card bg-paper-2 px-4 py-2.5 text-sm text-ink-2">
-            Not enough free seats together there — tap {count! - selected.length} more {count! - selected.length === 1 ? "seat" : "seats"} to make {count}.
+            Not enough free seats together there. Tap {count! - selected.length} more {count! - selected.length === 1 ? "seat" : "seats"} to make {count}.
           </p>
         )}
 
@@ -335,7 +335,11 @@ export function BookingView({ show, layout, snapshot: initial }: { show: ShowDet
         </div>
         <div className="flex flex-wrap items-center justify-between gap-x-4">
           <p className={cn("mt-3 text-xs", stale ? "text-amber" : "text-ink-3")} aria-live="polite">
-            {stale ? "Reconnecting… seat colours may be a few seconds old" : polling ? "Live · refreshes every 5 s" : "Live: seats change here as others pick them"}
+            {paused
+              ? "Live updates paused while you were away. Tap or move the mouse to catch up."
+              : stale
+                ? "Reconnecting… seat colours may be a few seconds old"
+                : polling ? "Live · refreshes every 5 s" : "Live: seats change here as others pick them"}
           </p>
           <p className="sr-only" aria-live="polite">
             {liveNote}

@@ -20,7 +20,7 @@ export function rupees(paise: number) {
 /** 22000, 56000 → "₹220–560" */
 export function priceRange(minPaise: number, maxPaise: number) {
   if (minPaise === maxPaise) return rupees(minPaise);
-  return `${rupees(minPaise)}–${rupeeFmt.format(Math.round(maxPaise / 100))}`;
+  return `${rupees(minPaise)}-${rupeeFmt.format(Math.round(maxPaise / 100))}`;
 }
 
 /** "7:30 PM" */

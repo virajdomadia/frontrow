@@ -1036,11 +1036,33 @@ export interface paths {
         /**
          * Email Outbox
          * @description The latest 100 customer emails with their send status: the preview of what customers
-         *     get while SMTP is off. Demo staff see addresses masked.
+         *     get while SMTP is off. Demo staff see only demo and seeded accounts' emails, masked (the
+         *     same wall as Support).
          */
         get: operations["email_outbox_staff_outbox_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/staff/outbox/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Emails
+         * @description Send again the emails that didn't go out (`not_sent` while SMTP was off, `failed`), 25 a
+         *     call; returns the outbox. 503 `email_unavailable` while SMTP is still off.
+         */
+        post: operations["retry_emails_staff_outbox_retry_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1886,7 +1908,7 @@ export interface components {
             period: "today" | "week" | "month";
             /**
              * Sales Paise
-             * @description What customers paid: tickets + Frontrow's fee.
+             * @description Ticket sales before Frontrow's fee, as on the owner's Today board.
              */
             sales_paise: number;
             /**
@@ -1994,6 +2016,12 @@ export interface components {
             subtotal_paise: number;
             /** Total Paise */
             total_paise: number;
+            /**
+             * Voided
+             * @description Never captured (the seats couldn't sell when it arrived): the bank releases the hold itself, so there is no refund to wait for.
+             * @default false
+             */
+            voided: boolean;
         };
         /** OrderCinema */
         OrderCinema: {
@@ -2333,6 +2361,16 @@ export interface components {
         /** OwnerToday */
         OwnerToday: {
             /**
+             * Booked Paise
+             * @description Ticket sales booked today, before the fee.
+             */
+            booked_paise: number;
+            /**
+             * Booked Tickets
+             * @description Tickets booked today (IST), for any show: the marketplace's 'today'.
+             */
+            booked_tickets: number;
+            /**
              * Date
              * Format: date
              */
@@ -2342,11 +2380,17 @@ export interface components {
              * @description Today's latest sales, newest first.
              */
             recent: components["schemas"]["RecentOrder"][];
-            /** Revenue Paise */
+            /**
+             * Revenue Paise
+             * @description Ticket sales for today's shows, before the fee.
+             */
             revenue_paise: number;
             /** Shows */
             shows: components["schemas"]["OwnerShow"][];
-            /** Tickets */
+            /**
+             * Tickets
+             * @description Sold for today's shows, whenever they were booked.
+             */
             tickets: number;
         };
         /** Person */
@@ -2975,6 +3019,12 @@ export interface components {
         };
         /** TicketBundle */
         TicketBundle: {
+            /**
+             * Emailed
+             * @description The ticket link was emailed to the customer: false while this site has no SMTP, and for demo accounts, so the page never claims an email that didn't go.
+             * @default false
+             */
+            emailed: boolean;
             order: components["schemas"]["Order"];
             /** Tickets */
             tickets: components["schemas"]["TicketOut"][];
@@ -5178,6 +5228,35 @@ export interface operations {
         };
     };
     email_outbox_staff_outbox_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutboxItem"][];
+                };
+            };
+            /** @description Error envelope (06 §C) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    retry_emails_staff_outbox_retry_post: {
         parameters: {
             query?: never;
             header?: never;

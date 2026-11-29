@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from app.models import EmailOutbox, Order, StaffAction, Ticket
 from app.models.enums import OrderStatus
 from app.seed import seed
+from app.services import orders as order_svc
 from tests.helpers import Outbox, code_sign_in, demo, orbit_owner, tab
 from tests.test_boxoffice import orbit_show
 from tests.test_cancel import CountingGateway, buy
@@ -76,10 +77,48 @@ async def test_find_resend_and_refund_once(
             .where(EmailOutbox.order_id == uuid.UUID(fan), EmailOutbox.kind == "refunded")
         )
         assert refunded_mails == 1
+        audit = select(func.count()).select_from(StaffAction)
+        refunds = audit.where(
+            StaffAction.order_id == uuid.UUID(fan), StaffAction.action == "refund"
+        )
+        assert await db.scalar(refunds) == 1
         assert (await staff.post(f"/staff/orders/{fan}/refund", json=why)).status_code == 409
         # The seats are free again on the live map.
         seats = (await staff.get(f"/shows/{found.show.id}/seats")).json()
         assert found.all_free[0] not in seats["sold"]
+
+
+async def test_a_refund_racing_a_cancel_is_a_409_with_no_audit_line_or_email(
+    db_engine: AsyncEngine, db: AsyncSession, db_app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The cinema's cancel refunds the order while support's refund waits on its lock."""
+    _, gateway, fan, _ = await setup(db_engine, db, db_app)
+    real = order_svc.refund_order
+
+    async def cancel_got_there_first(session, gw, order_id, reason):  # type: ignore[no-untyped-def]
+        await real(session, gw, order_id, order_svc.SHOW_CANCELLED)
+        return await real(session, gw, order_id, reason)
+
+    monkeypatch.setattr(order_svc, "refund_order", cancel_got_there_first)
+    async with tab(db_app) as staff:
+        await code_sign_in(db_app, staff, STAFF, door="staff", name=None)
+        why = {"reason": "Customer asked"}
+        res = await staff.post(f"/staff/orders/{fan}/refund", json=why)
+        assert res.status_code == 409, res.text
+    order_id = uuid.UUID(fan)
+    assert (
+        await db.scalar(
+            select(func.count()).select_from(StaffAction).where(StaffAction.order_id == order_id)
+        )
+        == 0
+    )
+    assert (
+        await db.scalar(
+            select(func.count()).select_from(EmailOutbox).where(EmailOutbox.order_id == order_id)
+        )
+        == 0
+    )
+    assert len(gateway.refunds) == 1
 
 
 async def test_refund_refuses_admitted_and_counter_orders(

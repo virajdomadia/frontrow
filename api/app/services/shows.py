@@ -235,8 +235,13 @@ async def live_seats(
     loop = asyncio.get_running_loop()
     end = loop.time() + seconds
     pubsub = redis.pubsub()
+    conn, check = None, 0
     try:
         await pubsub.subscribe(holds.channel(show_id))
+        if (conn := pubsub.connection) is not None:
+            # No Redis PING every 30 s while idle: the 15 s SSE ping already finds a dead
+            # stream, and each PING is a billed command on the shared free tier.
+            check, conn.health_check_interval = conn.health_check_interval, 0
         sold, blocked = await reload_sold()
         yield "retry: 2000\n\n"
         last = ""
@@ -280,6 +285,8 @@ async def live_seats(
         # A disconnect cancels the generator: shield the cleanup so the connection goes back
         # to the pool and the stream's slot is given back.
         with anyio.CancelScope(shield=True):
+            if conn is not None:
+                conn.health_check_interval = check  # back to the pool as it came
             await pubsub.aclose()
             if on_close is not None:
                 await on_close()

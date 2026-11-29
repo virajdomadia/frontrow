@@ -9,6 +9,7 @@ import { useSeatState } from "@/components/seat-map/useSeatState";
 import { ApiRequestError } from "@/lib/api-error";
 import { messageOf, send } from "@/lib/client";
 import type { Layout, SeatSnapshot } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 type Hall = { layout: Layout; seats: SeatSnapshot; ttl_seconds: number };
 type Side = "a" | "b";
@@ -67,7 +68,7 @@ export function TryItLive() {
 function Halls({ hall }: { hall: Hall }) {
   const index = useMemo(() => indexLayout(hall.layout), [hall.layout]);
   const palette = useMemo(() => tierPalette(hall.layout.tiers, PRICES), [hall.layout.tiers]);
-  const { state, snapshot, offset, polling, refresh } = useSeatState("/demo/hall", hall.seats);
+  const { state, snapshot, offset, polling, paused, refresh } = useSeatState("/demo/hall", hall.seats);
   const [note, setNote] = useState("");
   const [ripple, setRipple] = useState<Record<Side, { ids: string[] } | null>>({ a: null, b: null });
 
@@ -156,10 +157,18 @@ function Halls({ hall }: { hall: Hall }) {
           <i className="inline-block h-3 w-3.5 rounded-sm bg-held" />
           Held on the other
         </span>
-        {polling ? "Live · refreshes every 5 s." : "Both maps redraw from the same push a real seat map gets."} Demo holds last{" "}
+        {paused ? "Paused while you were away: tap to catch up." : polling ? "Live · refreshes every 5 s." : "Both maps redraw from the same push a real seat map gets."} Demo holds last{" "}
         {hall.ttl_seconds} seconds (real ones, ten minutes) and touch no real show.
       </p>
-      <p className="sr-only" aria-live="polite">
+      {/* On a phone the maps stack, so the other map is off-screen: this line, pinned to the bottom
+          of the viewport while the section is in view, says what it just did. */}
+      <p
+        aria-live="polite"
+        className={cn(
+          "sticky bottom-3 z-10 mt-3 rounded-btn bg-ink px-3 py-2 text-sm text-paper shadow-[0_8px_24px_rgb(42_11_30_/_.25)] sm:sr-only",
+          !note && "sr-only",
+        )}
+      >
         {note}
       </p>
     </div>

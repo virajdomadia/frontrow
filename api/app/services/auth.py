@@ -98,7 +98,9 @@ def mask_phone(phone: str) -> str:
 
 
 def initials(name: str) -> str:
-    return " ".join(f"{w[0]}." for w in name.split()) or "?"
+    """ "Kavitha Rao (Cinema demo)" → "K. R.": a bracketed label isn't part of the name."""
+    words = re.findall(r"[^\W\d_]+", re.sub(r"\(.*?\)", " ", name))
+    return " ".join(f"{w[0]}." for w in words) or "?"
 
 
 def limit_key(email: str) -> str:
@@ -186,7 +188,7 @@ async def request_code(
     if email.endswith(DEMO_DOMAIN):
         raise ApiError(
             "validation",
-            "Demo accounts sign in with the demo buttons — no code needed.",
+            "Demo accounts sign in with the demo buttons. No code needed.",
             details={"fields": {"email": "demo"}},
         )
     if mailer is None:

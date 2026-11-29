@@ -22,7 +22,7 @@ export default async function RegisterPage() {
         <div className="grid content-start gap-5">
           <h1 className="font-cond text-[clamp(44px,7vw,88px)] leading-[.92] font-extrabold uppercase">Register your business</h1>
           <p className="max-w-[44ch] text-lg text-muted-foreground">
-            You&apos;re signed in as {me.name} ({me.email}). Add your business to this account — you&apos;ll keep booking
+            You&apos;re signed in as {me.name} ({me.email}). Add your business to this account; you&apos;ll keep booking
             tickets with it too.
           </p>
           <p className="max-w-[44ch] text-[15px] text-ink-2">

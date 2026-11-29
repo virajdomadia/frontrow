@@ -111,14 +111,35 @@ async def materialise(db: AsyncSession, *, now: datetime) -> int:
     if not got:
         await db.rollback()
         return 0
-    await db.execute(
-        update(Film)
-        .where(Film.status == FilmStatus.COMING_SOON, Film.release_date <= today)
-        .values(status=FilmStatus.NOW_SHOWING)
+    released = list(
+        await db.scalars(
+            update(Film)
+            .where(Film.status == FilmStatus.COMING_SOON, Film.release_date <= today)
+            .values(status=FilmStatus.NOW_SHOWING)
+            .returning(Film.id)
+        )
     )
+    bookers = await booker_ids(db)
+    if released and bookers:
+        # Bookings open on release day: a seeded release's shows get their sales now, not
+        # before (a coming-soon film can't be booked, so it never shows tickets sold).
+        for schedule in await db.scalars(
+            select(ShowSchedule).where(
+                ShowSchedule.film_id.in_(released), ShowSchedule.seed_fill.is_not(None)
+            )
+        ):
+            screen = await db.get(Screen, schedule.screen_id)
+            assert screen is not None
+            for show in await db.scalars(
+                select(Show).where(
+                    Show.schedule_id == schedule.id,
+                    Show.starts_at > now,
+                    ~select(Order.id).where(Order.show_id == Show.id).exists(),
+                )
+            ):
+                await _seed_sales(db, schedule, screen, show.id, show.starts_at, now, bookers)
     schedules = list(await db.scalars(select(ShowSchedule).where(*due_filter)))
     created = 0
-    bookers = await booker_ids(db)
     for schedule in schedules:
         start = max(schedule.from_date, today)
         if schedule.materialised_until is not None:
@@ -185,15 +206,29 @@ async def materialise_schedule(
             ],
         )
         created += 1
-        if schedule.seed_fill and bookers:
-            rng = random.Random(hashlib.sha256(f"{screen.id}{starts_at}".encode()).digest())
-            # Sooner shows are busier; the weekend busiest. ±30 % so halls differ.
-            days_out = (starts_at - now).total_seconds() / 86400
-            soon = 0.85 if days_out < 2 else 0.6 if days_out < 5 else 0.3
-            weekend = 1.15 if starts_at.astimezone(IST).weekday() >= 4 else 1.0
-            fill = min(schedule.seed_fill * soon * weekend * rng.uniform(0.7, 1.3), 0.9)
-            await sell_scattered(db, show_id, screen, schedule.prices, fill, bookers, rng)
+        if bookers and film.status == FilmStatus.NOW_SHOWING:
+            await _seed_sales(db, schedule, screen, show_id, starts_at, now, bookers)
     return created
+
+
+async def _seed_sales(
+    db: AsyncSession,
+    schedule: ShowSchedule,
+    screen: Screen,
+    show_id: uuid.UUID,
+    starts_at: datetime,
+    now: datetime,
+    bookers: list[uuid.UUID],
+) -> None:
+    if not schedule.seed_fill:
+        return
+    rng = random.Random(hashlib.sha256(f"{screen.id}{starts_at}".encode()).digest())
+    # Sooner shows are busier; the weekend busiest. ±30 % so halls differ.
+    days_out = (starts_at - now).total_seconds() / 86400
+    soon = 0.85 if days_out < 2 else 0.6 if days_out < 5 else 0.3
+    weekend = 1.15 if starts_at.astimezone(IST).weekday() >= 4 else 1.0
+    fill = min(schedule.seed_fill * soon * weekend * rng.uniform(0.7, 1.3), 0.9)
+    await sell_scattered(db, show_id, screen, schedule.prices, fill, bookers, rng, now=now)
 
 
 async def booker_ids(db: AsyncSession) -> list[uuid.UUID]:
@@ -266,6 +301,7 @@ async def sell_scattered(
     bookers: list[uuid.UUID],
     rng: random.Random,
     *,
+    now: datetime | None = None,
     reserved: frozenset[str] = frozenset(),
 ) -> int:
     """Paid orders of 1–4 adjacent seats until `fill` of the screen is sold, at least one seat
@@ -292,7 +328,7 @@ async def sell_scattered(
     batch = _Batch(show_id)
     sold = 0
     gapped = True
-    paid_at = datetime.now(UTC) - timedelta(hours=rng.randint(2, 60))
+    now = now or datetime.now(UTC)
     while sold < target and any(seat_ids for _, seat_ids in remaining):
         for tier, seat_ids in remaining:
             if sold >= target:
@@ -302,6 +338,8 @@ async def sell_scattered(
             while cursor < len(seat_ids) and sold < target:
                 size = min(rng.choice([1, 2, 2, 3, 4]), target - sold, len(seat_ids) - cursor)
                 run = seat_ids[cursor : cursor + size]
+                # Each booking at its own moment over the last 2.5 days, never in the future.
+                paid_at = now - timedelta(minutes=rng.randint(5, 60 * 60))
                 batch.order(run, tier, int(prices[tier]), rng.choice(bookers), paid_at)
                 sold += size
                 gap = rng.randrange(1, 4) if gapped else 0

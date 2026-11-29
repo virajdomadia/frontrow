@@ -18,9 +18,11 @@ from app.config import Settings
 from app.db import get_session
 from app.errors import ApiError
 from app.models import Order, User, WebhookEvent
+from app.models.enums import OrderStatus
 from app.redis import optional_redis, require_redis
 from app.schemas.orders import CreateOrder, MyTickets, TicketBundle, VerifyPayment
 from app.schemas.orders import Order as OrderOut
+from app.services import boxoffice
 from app.services import orders as svc
 from app.services.auth import Auth, holder_of, is_demo, require_auth
 from app.services.mail import mailer_for, ticket_mail
@@ -47,6 +49,11 @@ def _no_store(response: Response) -> None:
     response.headers["Cache-Control"] = "no-store"
 
 
+def _no_mail(user: User) -> bool:
+    """Demo and seeded accounts aren't real inboxes."""
+    return is_demo(user) or user.email.endswith(BOOKER_DOMAIN)
+
+
 def email_tickets(request: Request, db: AsyncSession) -> svc.OnPaid:
     """After a sale: email the M-ticket link (R7). Never for demo or seeded accounts, never
     blocking the sale — `confirm` logs a failure and moves on."""
@@ -54,7 +61,7 @@ def email_tickets(request: Request, db: AsyncSession) -> svc.OnPaid:
     async def send(order: Order) -> None:
         mailer = mailer_for(request.app)
         user = await db.get(User, order.user_id) if order.user_id else None
-        if mailer is None or user is None or is_demo(user) or user.email.endswith(BOOKER_DOMAIN):
+        if mailer is None or user is None or _no_mail(user):
             return
         show, screen = await svc.show_out(db, order.show_id)
         seats = await svc.seats_out(db, order, screen)
@@ -72,6 +79,18 @@ def email_tickets(request: Request, db: AsyncSession) -> svc.OnPaid:
         )
 
     return send
+
+
+async def mail_if_cancelled(
+    request: Request, db: AsyncSession, order: Order, now: datetime
+) -> None:
+    """A payment that landed after the show was cancelled gets the cancellation email now,
+    not only if the owner runs cancel again (idempotent: one email per order)."""
+    if order.status == OrderStatus.REFUNDED and order.refund_reason == svc.SHOW_CANCELLED:
+        settings: Settings = request.app.state.settings
+        await boxoffice.mail_cancelled(
+            db, mailer_for(request.app), order.show_id, web_url=settings.web_url, now=now
+        )
 
 
 @router.post("/orders", response_model=OrderOut, status_code=201)
@@ -138,22 +157,23 @@ async def verify_payment(
     ):
         raise ApiError("bad_signature", "The payment signature didn't verify", status=400)
     # A signature proves authorisation, not capture: check the payment itself, and capture it
-    # here rather than wait on the account's auto-capture timing.
+    # here (if the order still needs it) rather than wait on the account's auto-capture timing.
     payment = await pay.payment(body.razorpay_payment_id)
     if not _matches(payment, order):
         raise ApiError("payment_mismatch", "That payment isn't for this order", status=400)
-    if payment.get("status") == "authorized":
-        await pay.capture(body.razorpay_payment_id, order.total_paise)
-    elif payment.get("status") != "captured":
+    status = payment.get("status")
+    if status in ("authorized", "captured"):
+        order = await svc.take_payment(
+            db, redis, pay, order.id, payment_id=body.razorpay_payment_id,
+            captured=status == "captured", now=now, on_paid=email_tickets(request, db),
+        )  # fmt: skip
+        await mail_if_cancelled(request, db, order, now)
+    elif order.status not in (OrderStatus.PAID, OrderStatus.REFUNDED):
         raise ApiError(
             "payment_pending",
             "Your payment is still being confirmed. Your tickets will appear here once it is.",
             status=409,
         )
-    order = await svc.confirm(
-        db, redis, pay, order.id, payment_id=body.razorpay_payment_id, now=now,
-        on_paid=email_tickets(request, db),
-    )  # fmt: skip
     return await svc.view(db, order, pay, user=auth.user, redis=redis)
 
 
@@ -178,6 +198,7 @@ async def demo_pay(
         db, redis, pay, order.id, payment_id=svc.demo_payment_id(), now=now,
         on_paid=email_tickets(request, db),
     )  # fmt: skip
+    await mail_if_cancelled(request, db, order, now)
     return await svc.view(db, order, pay, user=auth.user, redis=redis)
 
 
@@ -235,12 +256,13 @@ async def razorpay_webhook(request: Request, db: Db, pay: Pay, redis: OptRedis) 
     if paid and order is not None and payment.get("id"):
         # The event row commits in the same transaction as the confirm: if capturing or
         # confirming fails, neither sticks and Razorpay's retry gets a clean second go.
-        if kind == "payment.authorized":
-            await pay.capture(str(payment["id"]), order.total_paise)
-        await svc.confirm(
-            db, redis, pay, order.id, payment_id=str(payment["id"]), now=datetime.now(UTC),
-            method=_method(payment), on_paid=email_tickets(request, db),
+        now = datetime.now(UTC)
+        order = await svc.take_payment(
+            db, redis, pay, order.id, payment_id=str(payment["id"]),
+            captured=kind == "payment.captured", now=now, method=_method(payment),
+            on_paid=email_tickets(request, db),
         )  # fmt: skip
+        await mail_if_cancelled(request, db, order, now)
         return {"status": "confirmed"}
     if kind == "payment.failed" and rzp_order:
         await svc.mark_failed(db, rzp_order)
@@ -256,9 +278,11 @@ async def get_tickets(
 ) -> TicketBundle:
     """One QR per seat. Someone else's order → 404."""
     _no_store(response)
-    return await svc.ticket_bundle(
+    bundle = await svc.ticket_bundle(
         db, request.app.state.settings, pay, order_id, user=auth.user, now=datetime.now(UTC)
     )
+    bundle.emailed = mailer_for(request.app) is not None and not _no_mail(auth.user)
+    return bundle
 
 
 @router.get("/my/tickets", response_model=MyTickets)

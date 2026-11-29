@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { FillBar, PageHead, Stat } from "@/components/owner/ui";
 import { send } from "@/lib/client";
 import { rupees, showTime } from "@/lib/format";
@@ -38,6 +38,16 @@ export function TodayBoard({ initial, demo }: { initial: OwnerToday; demo: boole
 
   const show = day.shows.find((s) => s.id === picked) ?? null;
   const blocked = day.shows.reduce((a, s) => a + s.blocked, 0);
+  const floor = useRef<HTMLDivElement>(null);
+
+  function pick(id: string) {
+    setPicked(id);
+    // On a phone the map sits under the whole show list: take the owner to it.
+    if (window.matchMedia("(max-width: 1023px)").matches) {
+      const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      requestAnimationFrame(() => floor.current?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" }));
+    }
+  }
 
   return (
     <>
@@ -46,9 +56,9 @@ export function TodayBoard({ initial, demo }: { initial: OwnerToday; demo: boole
         sub={new Date(`${day.date}T00:00:00`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}
       />
       <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Tickets sold" value={day.tickets} />
-        <Stat label="Revenue" value={rupees(day.revenue_paise)} hint="Ticket sales, before the Frontrow fee" />
-        <Stat label="Shows" value={day.shows.length} />
+        <Stat label="Sold for today's shows" value={day.tickets} hint={`Across ${day.shows.length} ${day.shows.length === 1 ? "show" : "shows"}, booked any day`} />
+        <Stat label="Their ticket sales" value={rupees(day.revenue_paise)} hint="Before the Frontrow fee" />
+        <Stat label="Booked today" value={day.booked_tickets} hint={`${rupees(day.booked_paise)} since midnight, any show`} />
         <Stat label="Seats blocked" value={blocked} />
       </div>
 
@@ -66,7 +76,7 @@ export function TodayBoard({ initial, demo }: { initial: OwnerToday; demo: boole
                   <button
                     type="button"
                     aria-pressed={s.id === picked}
-                    onClick={() => setPicked(s.id)}
+                    onClick={() => pick(s.id)}
                     className={cn(
                       "grid w-full cursor-pointer gap-2 rounded-card border px-4 py-3 text-left transition-colors",
                       s.id === picked ? "border-ink bg-paper" : "border-border bg-plum-2 hover:border-ink/40",
@@ -75,7 +85,8 @@ export function TodayBoard({ initial, demo }: { initial: OwnerToday; demo: boole
                     <span className="flex items-baseline justify-between gap-3">
                       <b className="font-cond text-xl font-bold">{showTime(s.starts_at)}</b>
                       <span className="text-xs text-muted-foreground">
-                        {upcoming(s) ? s.screen_name : "Started"} · {s.cinema_name}
+                        {s.status === "cancelled" ? "Cancelled" : upcoming(s) ? s.screen_name : new Date(s.ends_at).getTime() < Date.now() ? "Played" : "Started"} ·{" "}
+                        {s.cinema_name}
                       </span>
                     </span>
                     <span className="truncate text-sm font-semibold text-ink">
@@ -89,7 +100,7 @@ export function TodayBoard({ initial, demo }: { initial: OwnerToday; demo: boole
             </ul>
           </section>
 
-          <div className="grid min-w-0 content-start gap-6">
+          <div ref={floor} className="grid min-w-0 scroll-mt-4 content-start gap-6">
             {done && (
               <p role="status" className="rounded-card border border-amber/40 bg-amber/10 px-4 py-3 text-sm text-ink">
                 {done}

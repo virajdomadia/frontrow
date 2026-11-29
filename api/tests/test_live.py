@@ -124,6 +124,14 @@ async def test_stream_slots_per_network(app: FastAPI) -> None:
     await holds.give_slot(redis, "fr:streams:n")
     assert await holds.take_slot(redis, "fr:streams:n", 2, settings)
     assert 0 < await redis.ttl("fr:streams:n") <= settings.stream_seconds + 60
+    # Later slots don't refresh the TTL (a leaked slot still ages out), and a slot given back
+    # after the key expired never makes a spare one.
+    await redis.expire("fr:streams:n", 5)
+    await holds.take_slot(redis, "fr:streams:n", 9, settings)
+    assert await redis.ttl("fr:streams:n") <= 5
+    await redis.delete("fr:streams:n")
+    await holds.give_slot(redis, "fr:streams:n")
+    assert await redis.get("fr:streams:n") is None
 
 
 @pytest.mark.db

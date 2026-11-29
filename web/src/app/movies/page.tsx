@@ -31,7 +31,7 @@ export default async function MoviesPage({ searchParams }: Props) {
           <SearchBox defaultValue={q} className="max-w-[560px]" />
           {q && (
             <p className="text-sm text-muted-foreground" aria-live="polite">
-              {data.films.length === 0 ? "No films match — try a shorter word, or a genre like “thriller”." : `${data.films.length} ${data.films.length === 1 ? "film" : "films"}`}
+              {data.films.length === 0 ? "No films match. Try a shorter word, or a genre like “thriller”." : `${data.films.length} ${data.films.length === 1 ? "film" : "films"}`}
             </p>
           )}
         </div>

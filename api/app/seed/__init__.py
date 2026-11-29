@@ -110,6 +110,18 @@ async def seed(
         users = await _users(db, staff)
         retired = await _retire(db, users["customer"])
         films = {spec.slug: await _film(db, spec, now) for spec in FILMS}
+        # Nobody can book a film before its release, so seeded sales on one aren't real (an
+        # older seed made some): they go, and come back on release day (`materialise`).
+        await db.execute(
+            delete(Order).where(
+                Order.user_id.in_(select(User.id).where(User.email.like(f"%{BOOKER_DOMAIN}"))),
+                Order.show_id.in_(
+                    select(Show.id)
+                    .join(Film, Film.id == Show.film_id)
+                    .where(Film.status == FilmStatus.COMING_SOON)
+                ),
+            )
+        )
         screens: dict[str, Screen] = {}
         businesses: dict[str, Business] = {}
         for spec in BUSINESSES:
@@ -336,11 +348,13 @@ async def _requests(db: AsyncSession, businesses: dict[str, Business]) -> None:
     for slug, title, note in FILM_REQUESTS:
         business = businesses[slug]
         found = await db.scalar(
-            select(FilmRequest.id).where(
+            select(FilmRequest).where(
                 FilmRequest.business_id == business.id, FilmRequest.title == title
             )
         )
-        if found is None:
+        if found is not None:
+            found.note = note  # copy edits reach the live site on the next seed
+        else:
             db.add(
                 FilmRequest(
                     business_id=business.id, title=title, note=note, status=RequestStatus.OPEN
