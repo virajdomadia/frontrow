@@ -15,6 +15,7 @@ export default function OwnerTabs() {
       }}
     >
       <Tabs.Screen name="index" options={{ title: "Today" }} />
+      <Tabs.Screen name="door" options={{ title: "Door" }} />
     </Tabs>
   );
 }
