@@ -133,8 +133,9 @@ async def test_unclaimed_offer_goes_to_the_next(
         assert (await walt.post(f"/shows/{show}/waitlist", json={"seats": 1})).status_code == 201
         await fan.request("DELETE", f"/shows/{show}/holds", json={"seat_ids": last})  # released
         await fan.get(f"/shows/{show}/seats")  # (or lapsed already, on a slow machine: a read)
-        offered_at = asyncio.get_running_loop().time()
         assert [e.status for e in await entries(db, found.show.id)] == ["offered", "waiting"]
+        await wanda.get("/my/waitlist")  # she sees it: her minutes start now
+        offered_at = asyncio.get_running_loop().time()
 
         await lapse(offered_at)  # Wanda lets the offer lapse
         nxt = (await walt.get("/my/waitlist")).json()

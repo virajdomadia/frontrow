@@ -54,7 +54,9 @@ class Review(UuidMixin, CreatedMixin, Base):
 class WaitlistEntry(UuidMixin, CreatedMixin, Base):
     """A customer in line for a sold-out show. `waiting` → `offered` (an exclusive 10-minute
     hold on `offered_seats` under the holder `wl:{id}`) → `claimed` (the hold moved to the
-    customer's own) or `lapsed`; `left` when they step out. One live entry per customer per show."""
+    customer's own) or `lapsed`; `left` when they step out; `cancelled` when the cinema cancels the
+    show. One live entry per customer per show. An offer's clock starts when its customer first
+    sees it (`offer_seen_at`); until then the seats wait for them, up to `OFFER_WAIT`."""
 
     __tablename__ = "waitlist"
     __table_args__ = (
@@ -69,7 +71,8 @@ class WaitlistEntry(UuidMixin, CreatedMixin, Base):
         ),
         CheckConstraint("seats between 1 and 10", name="seats"),
         CheckConstraint(
-            "status in ('waiting', 'offered', 'claimed', 'lapsed', 'left')", name="status"
+            "status in ('waiting', 'offered', 'claimed', 'lapsed', 'left', 'cancelled')",
+            name="status",
         ),
     )
 
@@ -83,16 +86,18 @@ class WaitlistEntry(UuidMixin, CreatedMixin, Base):
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="waiting")
     offered_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     offered_seats: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    offer_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Payout(UuidMixin, CreatedMixin, Base):
     """A closed week's statement for one business, frozen when Frontrow staff marked it paid
-    (A4). Ledger only: no money moves. `owed = sales − fee`, to the paisa."""
+    (A4). Ledger only: no money moves. `owed = sales − fee − clawback`, to the paisa, where
+    `clawback` is refunds of already-paid weeks (and any shortfall carried in) taken off it."""
 
     __tablename__ = "payouts"
     __table_args__ = (
         UniqueConstraint("business_id", "week_start"),
-        CheckConstraint("owed_paise = sales_paise - fee_paise", name="owed"),
+        CheckConstraint("owed_paise = sales_paise - fee_paise - clawback_paise", name="owed"),
     )
 
     business_id: Mapped[uuid.UUID] = mapped_column(
@@ -101,6 +106,7 @@ class Payout(UuidMixin, CreatedMixin, Base):
     week_start: Mapped[date] = mapped_column(Date, nullable=False)  # a Monday, IST
     sales_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
     fee_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    clawback_paise: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
     owed_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
     paid_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     paid_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

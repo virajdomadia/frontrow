@@ -55,6 +55,8 @@ class Order(UuidMixin, CreatedMixin, Base):
     # A counter sale's key from the till (L4): a retry or double tap is the same sale.
     idempotency_key: Mapped[str | None] = mapped_column(Text, unique=True)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # When a paid order was refunded: a refund after its week was paid out is clawed back (A4).
+    refunded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     seats: Mapped[list["OrderSeat"]] = relationship(
         back_populates="order", cascade="all, delete-orphan"

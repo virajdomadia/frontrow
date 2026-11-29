@@ -12,7 +12,7 @@ from app.schemas.orders import MyReview, OrderShow
 
 __all__ = ["FilmReviews", "MyReview", "Rating", "ReviewOut"]
 
-WaitlistStatus = Literal["waiting", "offered", "claimed", "lapsed", "left"]
+WaitlistStatus = Literal["waiting", "offered", "claimed", "lapsed", "left", "cancelled"]
 
 
 class ReviewIn(ApiModel):
@@ -32,6 +32,7 @@ class WaitlistOut(ApiModel):
     position: int | None = Field(description="1 = next in line; null unless waiting.")
     offered_until: datetime | None
     offered_seats: list[str] = Field(description='Seat labels on offer ("G9"), while offered.')
+    offered_seat_ids: list[str] = Field(description="The same seats' ids, for the seat map.")
 
 
 class ShowWaitlist(ApiModel):
@@ -74,6 +75,11 @@ class SalesReport(ApiModel):
     counter_paise: int
 
 
+class PayoutLine(ApiModel):
+    label: str = Field(description='"Refund after payout, week of 9 Nov", or a shortfall carried.')
+    paise: int = Field(description="Negative: taken off what's owed.")
+
+
 class OwnerWeek(ApiModel):
     week_start: date
     week_end: date
@@ -81,10 +87,14 @@ class OwnerWeek(ApiModel):
     tickets: int = Field(description="Online tickets.")
     sales_paise: int = Field(description="Collected online by Frontrow (incl. its fee).")
     fee_paise: int
-    owed_paise: int = Field(description="sales − fee, to the paisa.")
+    clawback_paise: int = Field(description="Taken off: the `lines`, as a positive sum.")
+    lines: list[PayoutLine]
+    owed_paise: int = Field(description="sales − fee − clawback, to the paisa.")
     counter_paise: int = Field(description="Cash taken at the counter: already the cinema's.")
-    status: Literal["in_progress", "due", "paid", "nothing"] = Field(
-        description="`nothing`: a closed week with no online sales, so nothing to pay."
+    status: Literal["in_progress", "due", "paid", "nothing", "carried"] = Field(
+        description="`nothing`: a closed week with no online sales, so nothing to pay. "
+        "`carried`: refunds after payout came to more than it earned; the rest comes off the "
+        "next week."
     )
     paid_at: datetime | None
 
@@ -98,6 +108,8 @@ class StaffPayoutRow(ApiModel):
     tickets: int
     sales_paise: int
     fee_paise: int
+    clawback_paise: int
+    lines: list[PayoutLine]
     owed_paise: int
     paid_at: datetime | None
 

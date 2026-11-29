@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { messageOf, send } from "@/lib/client";
+import { refreshFilm } from "@/lib/revalidate";
 import type { TicketBundle } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Stars } from "./Stars";
@@ -50,6 +51,7 @@ export function ReviewBox({ slug, title, review, past }: { slug: string; title: 
     setError("");
     try {
       await send("POST", `/films/${slug}/reviews`, { rating, body: body.trim() || null });
+      await refreshFilm(slug);
       router.refresh();
     } catch (err) {
       setError(messageOf(err, "Couldn't save your review. Try again."));
@@ -69,7 +71,7 @@ export function ReviewBox({ slug, title, review, past }: { slug: string; title: 
           {[1, 2, 3, 4, 5].map((n) => (
             <label key={n} className="cursor-pointer rounded-btn p-0.5 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ink" onMouseEnter={() => setHover(n)}>
               <input type="radio" name="rating" value={n} checked={rating === n} onChange={() => setRating(n)} className="sr-only" />
-              <Star aria-hidden="true" className={cn("size-8 text-red-dark transition-transform active:scale-95", n <= shown ? "fill-current" : "opacity-35")} />
+              <Star aria-hidden="true" className={cn("size-8 text-red-dark transition-transform active:scale-95", n <= shown ? "fill-current" : "fill-transparent")} />
               <span className="sr-only">{`${n} ${n === 1 ? "star" : "stars"}: ${WORDS[n]}`}</span>
             </label>
           ))}

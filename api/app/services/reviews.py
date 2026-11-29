@@ -131,33 +131,43 @@ async def mine(db: AsyncSession, film_slug: str, user: User, order_id: uuid.UUID
 
 # --- A6: moderation -------------------------------------------------------------------------------
 
-STAFF_PAGE = 50
+STAFF_PAGE = 20
 
 
 def _staff_out(review: Review, user: User, film: Film, *, demo: bool) -> StaffReview:
+    # The demo staff login is public: what staff took down (abuse, phone numbers) stays hidden.
+    hidden = demo and review.removed_at is not None
     return StaffReview(
         id=review.id, film_title=film.title, film_slug=film.slug, rating=review.rating,
-        body=review.body, author=author(user.name) if demo else (user.name or "No name"),
+        body=None if hidden else review.body,
+        author=author(user.name) if demo else (user.name or "No name"),
         email=mask_email(user.email) if demo else user.email, created_at=review.created_at,
-        removed_reason=review.removed_reason, removed_at=review.removed_at,
+        removed_reason=None if hidden else review.removed_reason, removed_at=review.removed_at,
     )  # fmt: skip
 
 
 async def staff_list(
-    db: AsyncSession, *, removed: bool, q: str | None, demo: bool
+    db: AsyncSession, *, removed: bool, q: str | None, demo: bool, offset: int = 0
 ) -> list[StaffReview]:
-    """The latest reviews (or the removed ones), newest first; `q` searches the words and film."""
+    """The latest reviews (or the removed ones), newest first, a page at a time; `q` searches
+    the words, the film and the author. The demo staff don't see the demo customer's own
+    reviews (what earlier anonymous visitors typed)."""
     query = (
         select(Review, User, Film)
         .join(User, User.id == Review.user_id)
         .join(Film, Film.id == Review.film_id)
         .where(Review.removed_at.is_not(None) if removed else Review.removed_at.is_(None))
         .order_by(Review.created_at.desc(), Review.id)
+        .offset(offset)
         .limit(STAFF_PAGE)
     )
+    if demo:
+        query = query.where(User.email.not_like(f"%{DEMO_DOMAIN}"))
     if q:
         like = f"%{q.strip()}%"
-        query = query.where(or_(Review.body.ilike(like), Film.title.ilike(like)))
+        query = query.where(
+            or_(Review.body.ilike(like), Film.title.ilike(like), User.name.ilike(like))
+        )
     rows = await db.execute(query)
     return [_staff_out(r, u, f, demo=demo) for r, u, f in rows.tuples()]
 

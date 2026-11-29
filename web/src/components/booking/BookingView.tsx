@@ -38,9 +38,17 @@ export function BookingView({ show, layout, snapshot: initial }: { show: ShowDet
   const { state, snapshot, offset, stale, polling, paused, refresh, markHeld } = useSeatState(`/shows/${show.id}`, initial);
 
   const [selected, setSelected] = useState<string[]>(() => initial.mine);
-  // Coming back to a hold you already have skips the question; otherwise ask first (R5).
+  // Seats a waitlist offer holds for this customer: painted "yours", claimed from the panel.
+  const [offered, setOffered] = useState<Set<string>>(() => new Set());
+  // Coming back to a hold you already have skips the question; otherwise ask first (R5). A hall
+  // with nothing to pick skips it too: the waitlist panel asks how many instead.
   const [count, setCount] = useState<number | null>(() => (initial.mine.length ? initial.mine.length : null));
-  const [asking, setAsking] = useState(() => !initial.mine.length);
+  const [asking, setAsking] = useState(() => {
+    if (initial.mine.length) return false;
+    const onSale = new Set(indexLayout(layout).seats.filter((s) => show.tiers.some((t) => t.tier_key === s.tier)).map((s) => s.id));
+    const gone = new Set([...initial.sold, ...(initial.blocked ?? []), ...initial.held.map((h) => h.seat_id)]);
+    return [...onSale].some((id) => !gone.has(id));
+  });
   const [expiresAt, setExpiresAt] = useState<string | null>(initial.mine_expires_at ?? null);
   const [notice, setNotice] = useState("");
   const [toast, setToast] = useState<Toast | null>(null);
@@ -58,6 +66,7 @@ export function BookingView({ show, layout, snapshot: initial }: { show: ShowDet
   const palette = useMemo(() => tierPalette(layout.tiers, prices), [layout.tiers, prices]);
   const tierText = useMemo(() => Object.fromEntries(show.tiers.map((t) => [t.tier_key, `${t.label} ${rupees(t.price_paise)}`])), [show.tiers]);
   const chosen = useMemo(() => new Set(selected), [selected]);
+  const showOffer = useCallback((ids: string[]) => setOffered(new Set(ids)), []);
   const nameOf = useCallback((id: string) => index.byId.get(id)?.label ?? "A seat", [index]);
 
   const say = useCallback((text: string, tone: Toast["tone"] = "warn") => {
@@ -114,11 +123,11 @@ export function BookingView({ show, layout, snapshot: initial }: { show: ShowDet
       const seat = index.byId.get(id);
       if (!seat || !(seat.tier in prices)) return "off";
       if (state.sold.has(id)) return "sold";
-      if (chosen.has(id)) return "mine";
+      if (chosen.has(id) || offered.has(id)) return "mine";
       const status = statusOf(state, id);
       return status === "mine" ? "free" : status; // ours from a lapsed request: free to re-take
     },
-    [index, prices, state, chosen],
+    [index, prices, state, chosen, offered],
   );
 
   const enqueue = useCallback((job: () => Promise<void>) => {
@@ -183,6 +192,7 @@ export function BookingView({ show, layout, snapshot: initial }: { show: ShowDet
     (id: string) => {
       const seat = index.byId.get(id);
       if (!seat || proceeding) return;
+      if (offered.has(id)) return setNotice(`${nameOf(id)} is on offer to you: claim it above`);
       const look = lookOf(id);
       if (look === "mine") return release([id]);
       if (look !== "free")
@@ -198,7 +208,7 @@ export function BookingView({ show, layout, snapshot: initial }: { show: ShowDet
       if (current.length >= MAX_SEATS) return say(`Up to ${MAX_SEATS} seats per booking`);
       hold(pickTogether(index.rows[seat.rowIndex].seats, id, want - current.length, (s) => lookOf(s) === "free"));
     },
-    [count, hold, index, lookOf, nameOf, proceeding, release, say],
+    [count, hold, index, lookOf, nameOf, offered, proceeding, release, say],
   );
 
   const clock = useCountdown(selected.length ? expiresAt : null, offset, {
@@ -261,6 +271,7 @@ export function BookingView({ show, layout, snapshot: initial }: { show: ShowDet
     busy: pending > 0,
     proceeding,
     onProceed: proceed,
+    full: soldOut || allTaken,
   };
 
   return (
@@ -306,7 +317,9 @@ export function BookingView({ show, layout, snapshot: initial }: { show: ShowDet
         <WaitlistPanel
           showId={show.id}
           seats={count ?? 2}
+          cert={show.film.cert}
           offset={offset}
+          onOffer={showOffer}
           onClaimed={(claimed) => {
             // The offer's seats are this browser's hold now, with the offer's clock.
             setSelected(claimed.seat_ids);

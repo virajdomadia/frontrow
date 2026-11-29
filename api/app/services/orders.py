@@ -21,7 +21,7 @@ import logging
 import secrets
 import uuid
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from redis.asyncio import Redis
 from sqlalchemy import delete, func, insert, select
@@ -285,6 +285,7 @@ async def refund_order(
             )  # fmt: skip
         order.status = OrderStatus.REFUNDED
         order.refund_reason = reason
+        order.refunded_at = datetime.now(UTC)  # after its week was paid: clawed back (money)
         if order.channel == OrderChannel.COUNTER:
             order.refund_id = CASH_REFUND
     elif order.status != OrderStatus.REFUNDED:

@@ -224,6 +224,7 @@ async def live_seats(
     *,
     seconds: float,
     on_close: Callable[[], Awaitable[None]] | None = None,
+    on_lapse: Callable[[], Awaitable[None]] | None = None,
 ) -> AsyncIterator[str]:
     """The seat map's live feed (L1), as SSE: a `snapshot` event (the `/seats` body) now and
     after every change, nothing in between but a ping comment. It sleeps on the show's pub/sub
@@ -231,7 +232,8 @@ async def live_seats(
     version), so an idle map costs no Redis commands. Sold seats are read from Postgres once
     subscribed (a sale in between can't be missed) and again only on an "s" publish. Ends after
     `seconds`, inside the platform's function limit; the browser's EventSource reconnects and
-    gets a fresh snapshot."""
+    gets a fresh snapshot. `on_lapse` runs when a hold lapses, before the re-read (the waitlist
+    takes a freed seat first, so the map never shows it free)."""
     loop = asyncio.get_running_loop()
     end = loop.time() + seconds
     pubsub = redis.pubsub()
@@ -267,6 +269,8 @@ async def live_seats(
                 msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=wait)
                 if msg is None:
                     if due is not None and datetime.now(UTC) >= due:
+                        if on_lapse is not None:
+                            await on_lapse()
                         break  # a hold lapsed: re-read
                     yield ": ping\n\n"
                     continue

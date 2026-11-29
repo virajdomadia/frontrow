@@ -12,6 +12,7 @@ export function Offer({
   onLapse,
   heading,
   offset = 0,
+  blocked = false,
 }: {
   place: WaitlistPlace;
   busy: boolean;
@@ -20,6 +21,8 @@ export function Offer({
   heading?: string;
   /** Server minus client clock, ms (the seat map knows it), so Claim ends when the hold does. */
   offset?: number;
+  /** Claim waits on something else first (the 18+ tick). */
+  blocked?: boolean;
 }) {
   const clock = useCountdown(place.offered_until, offset, { onZero: onLapse });
   return (
@@ -32,10 +35,11 @@ export function Offer({
         </span>
       </div>
       <div className="flex items-center gap-3">
-        <span aria-label={`${clock.text} left`} className="font-cond text-3xl font-bold tabular-nums text-red-dark">
+        <span role="timer" aria-live="off" className="font-cond text-3xl font-bold tabular-nums text-red-dark">
           {clock.text}
+          <span className="sr-only"> minutes left</span>
         </span>
-        <Button disabled={busy || !clock.active} onClick={onClaim}>
+        <Button disabled={busy || blocked || !clock.active} onClick={onClaim}>
           {busy ? "Claiming…" : `Claim ${place.seats} ${place.seats === 1 ? "seat" : "seats"}`}
         </Button>
       </div>

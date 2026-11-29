@@ -77,8 +77,8 @@ export default async function TicketsPage({ params }: Props) {
               {past ? st.film.title : "You're in"}
             </h1>
             <p className="max-w-[56ch] text-lg text-muted-foreground">
-              {st.film.title} · {when(st.starts_at)} · {st.cinema.name} · {st.screen_name}. Show the QR for each seat at the
-              door, one scan per seat. Screenshots work too.{emailed ? ` A confirmation email with this link went to ${order.customer.email}.` : " Keep this page's link: no email is sent on this demo site."}
+              {st.film.title} · {when(st.starts_at)} · {st.cinema.name} · {st.screen_name}.{" "}
+              {past ? "This show has played; the tickets below are your record of it." : "Show the QR for each seat at the door, one scan per seat. Screenshots work too."}{emailed ? ` A confirmation email with this link went to ${order.customer.email}.` : " Keep this page's link: no email is sent on this demo site."}
             </p>
           </div>
           <div className="no-print flex flex-wrap gap-2">

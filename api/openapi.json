@@ -3176,6 +3176,11 @@
       },
       "OwnerWeek": {
         "properties": {
+          "clawback_paise": {
+            "description": "Taken off: the `lines`, as a positive sum.",
+            "title": "Clawback Paise",
+            "type": "integer"
+          },
           "counter_paise": {
             "description": "Cash taken at the counter: already the cinema's.",
             "title": "Counter Paise",
@@ -3185,13 +3190,20 @@
             "title": "Fee Paise",
             "type": "integer"
           },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PayoutLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
           "orders": {
             "description": "Online bookings (counter sales are in `counter_paise`).",
             "title": "Orders",
             "type": "integer"
           },
           "owed_paise": {
-            "description": "sales − fee, to the paisa.",
+            "description": "sales − fee − clawback, to the paisa.",
             "title": "Owed Paise",
             "type": "integer"
           },
@@ -3213,12 +3225,13 @@
             "type": "integer"
           },
           "status": {
-            "description": "`nothing`: a closed week with no online sales, so nothing to pay.",
+            "description": "`nothing`: a closed week with no online sales, so nothing to pay. `carried`: refunds after payout came to more than it earned; the rest comes off the next week.",
             "enum": [
               "in_progress",
               "due",
               "paid",
-              "nothing"
+              "nothing",
+              "carried"
             ],
             "title": "Status",
             "type": "string"
@@ -3246,12 +3259,34 @@
           "tickets",
           "sales_paise",
           "fee_paise",
+          "clawback_paise",
+          "lines",
           "owed_paise",
           "counter_paise",
           "status",
           "paid_at"
         ],
         "title": "OwnerWeek",
+        "type": "object"
+      },
+      "PayoutLine": {
+        "properties": {
+          "label": {
+            "description": "\"Refund after payout, week of 9 Nov\", or a shortfall carried.",
+            "title": "Label",
+            "type": "string"
+          },
+          "paise": {
+            "description": "Negative: taken off what's owed.",
+            "title": "Paise",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "label",
+          "paise"
+        ],
+        "title": "PayoutLine",
         "type": "object"
       },
       "Person": {
@@ -4865,9 +4900,20 @@
             "title": "Business Id",
             "type": "string"
           },
+          "clawback_paise": {
+            "title": "Clawback Paise",
+            "type": "integer"
+          },
           "fee_paise": {
             "title": "Fee Paise",
             "type": "integer"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PayoutLine"
+            },
+            "title": "Lines",
+            "type": "array"
           },
           "owed_paise": {
             "title": "Owed Paise",
@@ -4917,6 +4963,8 @@
           "tickets",
           "sales_paise",
           "fee_paise",
+          "clawback_paise",
+          "lines",
           "owed_paise",
           "paid_at"
         ],
@@ -5468,6 +5516,14 @@
             "title": "Id",
             "type": "string"
           },
+          "offered_seat_ids": {
+            "description": "The same seats' ids, for the seat map.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Offered Seat Ids",
+            "type": "array"
+          },
           "offered_seats": {
             "description": "Seat labels on offer (\"G9\"), while offered.",
             "items": {
@@ -5513,7 +5569,8 @@
               "offered",
               "claimed",
               "lapsed",
-              "left"
+              "left",
+              "cancelled"
             ],
             "title": "Status",
             "type": "string"
@@ -5526,7 +5583,8 @@
           "status",
           "position",
           "offered_until",
-          "offered_seats"
+          "offered_seats",
+          "offered_seat_ids"
         ],
         "title": "WaitlistOut",
         "type": "object"
@@ -7982,7 +8040,7 @@
         ]
       },
       "post": {
-        "description": "Join a sold-out show's waitlist for N seats (the same place again if already in line).",
+        "description": "Join a sold-out show's waitlist for N seats (the same place again if already in line).\n403 `demo_waitlist`: the demo customer only queues for its own show.",
         "operationId": "join_waitlist_shows__show_id__waitlist_post",
         "parameters": [
           {
@@ -8800,7 +8858,7 @@
     },
     "/staff/reviews": {
       "get": {
-        "description": "The latest reviews on movie pages (or the removed ones). Masked for the demo account.",
+        "description": "The latest reviews on movie pages (or the removed ones), 20 at a time from `offset`.\nMasked for the demo account, and removed reviews' words hidden from it.",
         "operationId": "staff_reviews_staff_reviews_get",
         "parameters": [
           {
@@ -8832,6 +8890,18 @@
                 }
               ],
               "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 10000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           }
         ],

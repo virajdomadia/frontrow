@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     redis_url: SecretStr | None = None
     test_redis_url: SecretStr | None = None
     hold_ttl_seconds: int = 600  # 10 minutes (R4); tests shorten it
+    # A waitlist offer nobody has seen yet keeps its seats this long; its 10 minutes start
+    # when the customer sees it (email is off, so they may not be looking when it's made).
+    offer_wait_seconds: int = 7200
     holds_per_minute: int = 30  # rate limit per holder (06 §B)
     stream_seconds: int = 240  # one live seat stream, inside Vercel Hobby's 300 s function limit
 

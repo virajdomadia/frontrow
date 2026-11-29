@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { PageHead } from "@/components/owner/ui";
 import { api } from "@/lib/api";
 import { rupeesExact, when } from "@/lib/format";
@@ -13,6 +14,7 @@ const STATUS = {
   due: ["Due from Frontrow", "bg-amber/15 text-[#8a4a10]"],
   paid: ["Paid", "bg-mint/15 text-[#1f6e57]"],
   nothing: ["No online sales", "bg-ink/8 text-ink-3"],
+  carried: ["Carried to next week", "bg-red-dark/10 text-red-dark"],
 } as const;
 
 /** O10 · Payouts (A4): the weekly statement, collected online minus Frontrow's fee, to the paisa. Ledger only. */
@@ -23,7 +25,7 @@ export default async function PayoutsPage() {
     <>
       <PageHead
         title="Payouts"
-        sub="Weeks run Monday to Sunday by when the booking was paid. Frontrow collects online bookings and pays you what's left after its fee; counter cash is already yours. A ledger: no money moves on this demo."
+        sub="Weeks run Monday to Sunday by when the booking was paid. Frontrow collects online bookings and pays you what's left after its fee; counter cash is already yours. A refund made after a week was paid comes off the next statement. A ledger: no money moves on this demo."
       />
       {due > 0 && (
         <p role="status" className="mb-6 rounded-card border border-amber/40 bg-amber/10 px-4 py-3 text-ink">
@@ -41,7 +43,7 @@ export default async function PayoutsPage() {
                 </span>
               </span>
               <span className="text-sm text-ink-2">
-                {`${w.tickets} tickets in ${w.orders} online bookings${w.counter_paise ? `, plus ${rupeesExact(w.counter_paise)} cash at your counter` : ""}${w.paid_at ? `. Marked paid ${when(w.paid_at)}` : ""}`}
+                {`${w.tickets.toLocaleString("en-IN")} tickets in ${w.orders.toLocaleString("en-IN")} online bookings${w.counter_paise ? `, plus ${rupeesExact(w.counter_paise)} cash at your counter` : ""}${w.paid_at ? `. Marked paid ${when(w.paid_at)}` : ""}`}
               </span>
             </div>
             <dl className="grid grid-cols-[auto_auto] gap-x-6 gap-y-0.5 text-sm tabular-nums">
@@ -49,8 +51,16 @@ export default async function PayoutsPage() {
               <dd className="m-0 text-right">{rupeesExact(w.sales_paise)}</dd>
               <dt className="text-ink-2">Frontrow fee</dt>
               <dd className="m-0 text-right">- {rupeesExact(w.fee_paise)}</dd>
-              <dt className="border-t border-ink/20 pt-1 font-semibold">{w.status === "paid" ? "Paid to you" : "Owed to you"}</dt>
-              <dd className="m-0 border-t border-ink/20 pt-1 text-right font-cond text-xl font-bold">{rupeesExact(w.owed_paise)}</dd>
+              {w.lines.map((l) => (
+                <Fragment key={l.label}>
+                  <dt className="text-ink-2">{l.label}</dt>
+                  <dd className="m-0 text-right">- {rupeesExact(-l.paise)}</dd>
+                </Fragment>
+              ))}
+              <dt className="border-t border-ink/20 pt-1 font-semibold">{w.status === "paid" ? "Paid to you" : w.owed_paise < 0 ? "Short this week" : "Owed to you"}</dt>
+              <dd className="m-0 border-t border-ink/20 pt-1 text-right font-cond text-xl font-bold">
+                {w.owed_paise < 0 ? `- ${rupeesExact(-w.owed_paise)}` : rupeesExact(w.owed_paise)}
+              </dd>
             </dl>
           </li>
         ))}

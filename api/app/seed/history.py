@@ -125,11 +125,16 @@ async def history(db: AsyncSession, *, now: datetime) -> dict[str, int]:
 
 async def ledger(db: AsyncSession, now: datetime) -> int:
     """Staff have paid every closed week but the last one, so the ledger shows both paid
-    weeks and one still due. Only weeks not in the ledger yet are added."""
+    weeks and one still due. Only weeks not in the ledger yet are added, and only for the
+    seeded businesses: a real cinema's weeks are paid by staff, never by a reseed."""
+    from app.seed.content import BUSINESSES
     from app.services.money import WEEKS, _weeks, monday
 
     last = monday(ist_today(now)) - timedelta(weeks=1)
     first = last - timedelta(weeks=WEEKS - 2)
+    seeded = list(
+        await db.scalars(select(Business.id).where(Business.slug.in_([b.slug for b in BUSINESSES])))
+    )
     rows = [
         {
             "id": uuid.uuid4(),
@@ -141,7 +146,7 @@ async def ledger(db: AsyncSession, now: datetime) -> int:
             "paid_at": at_ist(week + timedelta(days=9), time(11, 30)),
         }  # fmt: skip
         for (business, week), (_, _, sales, fee, _) in (
-            await _weeks(db, None, first, last - timedelta(weeks=1))
+            await _weeks(db, seeded, first, last - timedelta(weeks=1))
         ).items()
         if sales > fee
     ]
