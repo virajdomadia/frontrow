@@ -164,7 +164,8 @@ async def test_no_smtp_records_not_sent(
         mailer = db_app.state.mailer = Outbox()
         res = await staff.post("/staff/outbox/retry")
         assert res.status_code == 200, res.text
-        assert [m["status"] for m in res.json()] == ["sent"]
+        mine = [m["status"] for m in res.json() if m["to"] == "buyer0@example.com"]
+        assert mine == ["sent"]  # seeded bookers' rows stay `skipped`
         assert [m.to for m in mailer.sent] == ["buyer0@example.com"]
         await staff.post("/staff/outbox/retry")
         assert len(mailer.sent) == 1  # nothing sent twice

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { dateTime, istInputs } from "@/components/owner/format";
 import { FillBar, PageHead, Stat } from "@/components/owner/ui";
 import { send } from "@/lib/client";
 import { rupees, showTime } from "@/lib/format";
@@ -131,7 +132,8 @@ export function TodayBoard({ initial, demo }: { initial: OwnerToday; demo: boole
                       <span>
                         <b className="font-semibold text-ink">{r.name}</b>{" "}
                         <span className="text-ink-2">
-                          {r.seats} {r.seats === 1 ? "seat" : "seats"} · {r.film_title} {showTime(r.starts_at)}
+                          {r.seats} {r.seats === 1 ? "seat" : "seats"} · {r.film_title}{" "}
+                          {istInputs(r.starts_at).date === day.date ? showTime(r.starts_at) : dateTime(r.starts_at)}
                         </span>
                         {r.channel === "counter" && <span className="ml-2 text-xs font-semibold text-red-dark uppercase">Counter</span>}
                       </span>
