@@ -927,6 +927,7 @@ export interface paths {
         /**
          * Join Waitlist
          * @description Join a sold-out show's waitlist for N seats (the same place again if already in line).
+         *     403 `demo_waitlist`: the demo customer only queues for its own show.
          */
         post: operations["join_waitlist_shows__show_id__waitlist_post"];
         delete?: never;
@@ -1229,7 +1230,8 @@ export interface paths {
         };
         /**
          * Staff Reviews
-         * @description The latest reviews on movie pages (or the removed ones). Masked for the demo account.
+         * @description The latest reviews on movie pages (or the removed ones), 20 at a time from `offset`.
+         *     Masked for the demo account, and removed reviews' words hidden from it.
          */
         get: operations["staff_reviews_staff_reviews_get"];
         put?: never;
@@ -2721,12 +2723,19 @@ export interface components {
         /** OwnerWeek */
         OwnerWeek: {
             /**
+             * Clawback Paise
+             * @description Taken off: the `lines`, as a positive sum.
+             */
+            clawback_paise: number;
+            /**
              * Counter Paise
              * @description Cash taken at the counter: already the cinema's.
              */
             counter_paise: number;
             /** Fee Paise */
             fee_paise: number;
+            /** Lines */
+            lines: components["schemas"]["PayoutLine"][];
             /**
              * Orders
              * @description Online bookings (counter sales are in `counter_paise`).
@@ -2734,7 +2743,7 @@ export interface components {
             orders: number;
             /**
              * Owed Paise
-             * @description sales − fee, to the paisa.
+             * @description sales − fee − clawback, to the paisa.
              */
             owed_paise: number;
             /** Paid At */
@@ -2746,10 +2755,10 @@ export interface components {
             sales_paise: number;
             /**
              * Status
-             * @description `nothing`: a closed week with no online sales, so nothing to pay.
+             * @description `nothing`: a closed week with no online sales, so nothing to pay. `carried`: refunds after payout came to more than it earned; the rest comes off the next week.
              * @enum {string}
              */
-            status: "in_progress" | "due" | "paid" | "nothing";
+            status: "in_progress" | "due" | "paid" | "nothing" | "carried";
             /**
              * Tickets
              * @description Online tickets.
@@ -2765,6 +2774,19 @@ export interface components {
              * Format: date
              */
             week_start: string;
+        };
+        /** PayoutLine */
+        PayoutLine: {
+            /**
+             * Label
+             * @description "Refund after payout, week of 9 Nov", or a shortfall carried.
+             */
+            label: string;
+            /**
+             * Paise
+             * @description Negative: taken off what's owed.
+             */
+            paise: number;
         };
         /** Person */
         Person: {
@@ -3467,8 +3489,12 @@ export interface components {
              * Format: uuid
              */
             business_id: string;
+            /** Clawback Paise */
+            clawback_paise: number;
             /** Fee Paise */
             fee_paise: number;
+            /** Lines */
+            lines: components["schemas"]["PayoutLine"][];
             /** Owed Paise */
             owed_paise: number;
             /** Paid At */
@@ -3731,6 +3757,11 @@ export interface components {
              */
             id: string;
             /**
+             * Offered Seat Ids
+             * @description The same seats' ids, for the seat map.
+             */
+            offered_seat_ids: string[];
+            /**
              * Offered Seats
              * @description Seat labels on offer ("G9"), while offered.
              */
@@ -3749,7 +3780,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "waiting" | "offered" | "claimed" | "lapsed" | "left";
+            status: "waiting" | "offered" | "claimed" | "lapsed" | "left" | "cancelled";
         };
     };
     responses: never;
@@ -6212,6 +6243,7 @@ export interface operations {
             query?: {
                 status?: "live" | "removed";
                 q?: string | null;
+                offset?: number;
             };
             header?: never;
             path?: never;

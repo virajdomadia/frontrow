@@ -55,7 +55,9 @@ async def films(
 
 @router.get("/films/{slug}", response_model=FilmDetail)
 async def film(slug: str, response: Response, db: Db, redis: OptRedis) -> FilmDetail:
-    response.headers["Cache-Control"] = CACHE
+    # Not at the edge: a posted or removed review must show at once, and the web's own page
+    # cache (purged by tag on post and removal) already spares the api.
+    response.headers["Cache-Control"] = "public, s-maxage=0, must-revalidate"
     return await catalog.film_detail(db, slug, now=datetime.now(UTC), redis=redis)
 
 

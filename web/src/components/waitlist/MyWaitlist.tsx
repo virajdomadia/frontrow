@@ -49,6 +49,7 @@ export function MyWaitlist({ initial }: { initial: WaitlistPlace[] }) {
   if (!places.length) return null;
   const offers = places.filter((p) => p.status === "offered");
   const waiting = places.filter((p) => p.status === "waiting");
+  const cancelled = places.filter((p) => p.status === "cancelled");
   return (
     <section aria-labelledby="waitlist" className="grid gap-3">
       <h2 id="waitlist" className="font-cond text-3xl font-bold uppercase">
@@ -63,6 +64,17 @@ export function MyWaitlist({ initial }: { initial: WaitlistPlace[] }) {
           onClaim={() => void claim(p)}
           onLapse={() => void load()}
         />
+      ))}
+      {cancelled.map((p) => (
+        <p key={p.id} role="status" className="rounded-card border border-amber/40 bg-amber/10 px-4 py-3 text-sm text-ink">
+          <b className="font-semibold">
+            {p.show.film.title}, {when(p.show.starts_at)} was cancelled by {p.show.cinema.name}.
+          </b>{" "}
+          <span className="text-ink-2">The waitlist for it has closed and you weren&apos;t charged. </span>
+          <Link href={`/movies/${p.show.film.slug}/shows`} className="font-semibold text-red-dark underline underline-offset-4">
+            Other showtimes
+          </Link>
+        </p>
       ))}
       {note && (
         <p role="alert" className="text-sm text-red-dark">

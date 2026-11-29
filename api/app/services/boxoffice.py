@@ -34,7 +34,7 @@ from app.models import (
 )
 from app.models.enums import BusinessStatus, OrderChannel, OrderStatus, ShowStatus
 from app.schemas.owner import CancelResult, OwnerToday, RecentOrder
-from app.services import holds, outbox
+from app.services import holds, outbox, waitlist
 from app.services import orders as order_svc
 from app.services import owner as owner_svc
 from app.services.auth import initials
@@ -262,14 +262,8 @@ async def counter_sale(
     """A walk-in paid in cash (L4): a paid order with tickets, all or none, under the same per-show
     lock and `UNIQUE (show_id, seat_id)` as an online sale, so online and counter can never sell
     one seat twice. No convenience fee. `key` comes from the till: the same key again (a retry,
-    a double tap) returns the first sale; the same key for other seats is a 409."""
-    if business.status == BusinessStatus.SUSPENDED:  # Viraj, 2026-11-29; the door still scans
-        raise ApiError(
-            "business_suspended",
-            "Your business is suspended, so the counter can't sell tickets. Tickets already "
-            "sold still work at the door.",
-            status=403,
-        )
+    a double tap) returns the first sale; the same key for other seats is a 409. Only a verified
+    business sells (a replay of a sale made before a suspension still returns it)."""
     show, _ = await own_show_row(db, business, show_id)
     ids = await check_seats(db, show, seat_ids)
 
@@ -291,7 +285,22 @@ async def counter_sale(
         return found
 
     if (found := await same_sale()) is not None:
-        return found  # a replay works even once the show has started
+        return found  # a replay works even once the show has started, or the business paused
+    if business.status == BusinessStatus.SUSPENDED:  # Viraj, 2026-11-29; the door still scans
+        raise ApiError(
+            "business_suspended",
+            "Your business is suspended, so the counter can't sell tickets. Tickets already "
+            "sold still work at the door.",
+            status=403,
+        )
+    if business.status != BusinessStatus.VERIFIED:
+        raise ApiError(
+            "business_not_verified",
+            "The counter sells once Frontrow has verified your business."
+            if business.status == BusinessStatus.PENDING
+            else "Frontrow didn't approve your business, so the counter can't sell tickets.",
+            status=403,
+        )
     _open(show, now)
     await show_lock(db, show.id)
     if (found := await same_sale()) is not None:  # a double tap that waited on the lock
@@ -397,8 +406,10 @@ async def cancel_show(
         await show_lock(db, show.id)
         show.status = ShowStatus.CANCELLED
         show.cancel_reason = reason
+        closed = await waitlist.close_line(db, show)  # with the cancel: no offer outlives it
         await db.commit()
         await holds.announce(redis, show.id, "x")  # open seat maps close
+        await waitlist.told_cancelled(db, redis, mailer, closed, web_url=web_url, now=now)
     sid = show.id  # read now: a refund refused below rolls the session back
     # Paid orders first, then refunds the gateway hasn't confirmed. An order with a ticket
     # already scanned in is left for the owner (reported as `admitted`), never retried forever.

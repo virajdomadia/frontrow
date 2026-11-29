@@ -279,11 +279,13 @@ async def staff_reviews(
     staff: Reader,
     status: Literal["live", "removed"] = "live",
     q: Annotated[str | None, Query(max_length=60)] = None,
+    offset: Annotated[int, Query(ge=0, le=10_000)] = 0,
 ) -> list[StaffReview]:
-    """The latest reviews on movie pages (or the removed ones). Masked for the demo account."""
+    """The latest reviews on movie pages (or the removed ones), 20 at a time from `offset`.
+    Masked for the demo account, and removed reviews' words hidden from it."""
     _now(response)
     demo = is_demo(staff.user)
-    return await reviews.staff_list(db, removed=status == "removed", q=q, demo=demo)
+    return await reviews.staff_list(db, removed=status == "removed", q=q, demo=demo, offset=offset)
 
 
 @router.patch("/reviews/{review_id}", response_model=StaffReview)

@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import get_session
 from app.redis import optional_redis, require_redis
 from app.schemas.v3 import Claimed, JoinWaitlist, ReviewIn, ReviewOut, ShowWaitlist, WaitlistOut
-from app.services import reviews, waitlist
+from app.services import holds, reviews, waitlist
 from app.services.auth import Auth, client_ip, holder_of, optional_auth, require_auth
 from app.services.shows import net_of
 
@@ -20,6 +20,12 @@ router = APIRouter(tags=["reviews and waitlist"])
 Db = Annotated[AsyncSession, Depends(get_session)]
 Signed = Annotated[Auth, Depends(require_auth)]
 OptRedis = Annotated[Redis | None, Depends(optional_redis)]
+
+
+async def _limit(redis: Redis | None, auth: Auth) -> None:
+    """Join, leave and claim: 20 a minute per account (each writes a row or takes a lock)."""
+    if redis is not None:
+        await holds.rate_limit(redis, f"waitlist:{auth.user.id}", 20)
 
 
 def _now(response: Response) -> datetime:
@@ -68,8 +74,10 @@ async def join_waitlist(
     show_id: str, body: JoinWaitlist, request: Request, response: Response, db: Db,
     redis: OptRedis, auth: Signed,
 ) -> WaitlistOut:  # fmt: skip
-    """Join a sold-out show's waitlist for N seats (the same place again if already in line)."""
+    """Join a sold-out show's waitlist for N seats (the same place again if already in line).
+    403 `demo_waitlist`: the demo customer only queues for its own show."""
     now = _now(response)
+    await _limit(redis, auth)
     holder = holder_of(request, response, auth, create=False)
     return await waitlist.join(
         request.app, db, redis, show_id, auth.user, body.seats, holder=holder, now=now
@@ -94,10 +102,13 @@ async def claim(
 ) -> Claimed:
     """Take an offer: its seats become this browser's own hold, with the time the offer has left."""
     now = _now(response)
+    await _limit(redis, auth)
     to = holder_of(request, response, auth, create=True)
     assert to is not None
     net = net_of(client_ip(request, request.app.state.settings))
-    return await waitlist.claim(db, redis, entry_id, auth.user, to=to, net=net, now=now)
+    return await waitlist.claim(
+        request.app, db, redis, entry_id, auth.user, to=to, net=net, now=now
+    )
 
 
 @router.delete("/waitlist/{entry_id}", status_code=204)
@@ -105,6 +116,7 @@ async def leave(
     entry_id: str, request: Request, response: Response, db: Db, redis: OptRedis, auth: Signed
 ) -> None:
     """Step out of line (an offer's seats go to the next person)."""
+    await _limit(redis, auth)
     await waitlist.leave(request.app, db, redis, entry_id, auth.user, now=_now(response))
 
 

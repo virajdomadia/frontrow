@@ -30,7 +30,7 @@ export function FilmReviews({ reviews }: { reviews: FilmDetail["reviews"] }) {
                 <b className="font-semibold">{r.author}</b>
                 <Stars rating={r.rating} />
               </span>
-              {r.body && <p className="text-[15px] leading-relaxed text-ink-2">{r.body}</p>}
+              <p className="text-[15px] leading-relaxed text-ink-2">{r.body ?? <span className="text-ink-3 italic">(no text)</span>}</p>
               <span className="text-xs text-ink-3">Scanned in at the door, reviewed {day.format(new Date(r.created_at))}</span>
             </li>
           ))}

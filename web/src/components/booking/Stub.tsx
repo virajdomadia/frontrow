@@ -25,6 +25,8 @@ type Props = {
   busy: boolean;
   proceeding: boolean;
   onProceed: () => void;
+  /** Nothing left to pick (sold out, or every free seat held). */
+  full?: boolean;
 };
 
 const HOLD_COPY = "Your 10-minute hold starts with your first seat";
@@ -134,7 +136,7 @@ export function Stub(p: Props) {
           {n ? (
             <Picks picks={p.picks} onRemove={p.onRemove} scroll />
           ) : (
-            <p className="text-sm text-ink-2">Tap seats to pick · up to 10</p>
+            <p className="text-sm text-ink-2">{p.full ? "No seats to pick right now" : "Tap seats to pick · up to 10"}</p>
           )}
           <b
             className={cn("shrink-0 font-mono text-[22px] font-semibold tabular-nums", p.holding ? "text-red-dark" : "text-ink-3")}

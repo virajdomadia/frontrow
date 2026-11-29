@@ -6,10 +6,11 @@ import { inputClass } from "@/components/auth/CodeSignIn";
 import { Button } from "@/components/ui/button";
 import { ApiRequestError } from "@/lib/api-error";
 import { messageOf, send } from "@/lib/client";
+import { refreshFilm } from "@/lib/revalidate";
 import { DEMO_REASON, FormError } from "./ui";
 
 /** T8 · Take an abusive review off the movie page, with a reason its author will see. */
-export function RemoveReview({ id, demo }: { id: string; demo: boolean }) {
+export function RemoveReview({ id, slug, demo }: { id: string; slug: string; demo: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -22,6 +23,7 @@ export function RemoveReview({ id, demo }: { id: string; demo: boolean }) {
     setError("");
     try {
       await send("PATCH", `/staff/reviews/${id}`, { reason: reason.trim() });
+      await refreshFilm(slug);
       router.refresh();
     } catch (err) {
       setError(err instanceof ApiRequestError && err.body.code === "demo_read_only" ? DEMO_REASON : messageOf(err));

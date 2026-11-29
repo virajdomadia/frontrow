@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { MarkPaid } from "@/components/staff/MarkPaid";
 import { staffMe } from "@/components/staff/session";
-import { Card, DemoNotice, Empty, PageHead } from "@/components/staff/ui";
+import { Card, Empty, PageHead } from "@/components/staff/ui";
 import { api } from "@/lib/api";
 import { rupeesExact, when } from "@/lib/format";
 
@@ -22,7 +22,6 @@ export default async function StaffPayoutsPage() {
         title="Payouts"
         sub="Per business and closed week (Monday to Sunday, IST): what customers paid online, minus Frontrow's ₹30 a ticket, is owed to the cinema. Marking a week paid freezes its statement. No money moves from here."
       />
-      {demo && <DemoNotice />}
       <dl className="mb-6 grid gap-4 sm:grid-cols-2">
         <Card className="grid gap-1">
           <dt className="text-sm font-semibold text-ink-2">Owed to cinemas</dt>
@@ -56,11 +55,16 @@ export default async function StaffPayoutsPage() {
                                 {r.suspended && <span className="ml-2 text-xs font-semibold text-red-dark uppercase">Suspended</span>}
                               </b>
                               <span className="text-sm text-muted-foreground">
-                                {day.format(new Date(r.week_start))} to {day.format(new Date(r.week_end))} · {r.tickets} tickets online
+                                {day.format(new Date(r.week_start))} to {day.format(new Date(r.week_end))} · {r.tickets.toLocaleString("en-IN")} tickets online
                               </span>
                             </span>
                             <span className="text-sm text-ink-2 tabular-nums sm:text-right">
                               {rupeesExact(r.sales_paise)} - {rupeesExact(r.fee_paise)} fee
+                              {r.lines.map((l) => (
+                                <span key={l.label} className="block">
+                                  {l.label}: - {rupeesExact(-l.paise)}
+                                </span>
+                              ))}
                               <b className="block font-cond text-xl text-ink">{rupeesExact(r.owed_paise)}</b>
                             </span>
                             {r.paid_at ? (

@@ -101,7 +101,11 @@ async def stream_seats(
         async with side_session(request) as s:
             return await shows.taken_seats(s, show.id)
 
-    return await event_stream(request, response, redis, show.id, holder, reload_sold)
+    async def lapsed() -> None:  # a freed seat goes to the line before the map re-reads
+        async with side_session(request) as s:
+            await waitlist.nudge(request.app, s, redis, show.id, now=datetime.now(UTC))
+
+    return await event_stream(request, response, redis, show.id, holder, reload_sold, lapsed)
 
 
 async def event_stream(
@@ -111,6 +115,7 @@ async def event_stream(
     show_key: uuid.UUID | str,
     holder: str | None,
     reload_sold: Callable[[], Awaitable[tuple[list[str], list[str]]]],
+    on_lapse: Callable[[], Awaitable[None]] | None = None,
 ) -> StreamingResponse:
     """`shows.live_seats` as an SSE response, limited per network (opens a minute, and open at
     once), carrying any cookie the route set. Shared with the landing page's demo hall."""
@@ -129,8 +134,9 @@ async def event_stream(
             await holds.give_slot(redis, open_key)
 
     events = shows.live_seats(
-        redis, show_key, holder, reload_sold, seconds=settings.stream_seconds, on_close=closed
-    )
+        redis, show_key, holder, reload_sold, seconds=settings.stream_seconds, on_close=closed,
+        on_lapse=on_lapse,
+    )  # fmt: skip
     out = StreamingResponse(
         events,
         media_type="text/event-stream",

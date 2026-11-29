@@ -15,7 +15,13 @@ is all-or-none, so two offers never share a seat. Seats in an order still being 
 never offered (that payment may still land on them).
 
 The offer shows in the app first (the seat map and My tickets); an email goes through the
-outbox too, and is recorded as `not_sent` where SMTP is off.
+outbox too, and is recorded as `not_sent` where SMTP is off. So an offer's 10 minutes start when
+its customer first sees it (`offer_seen_at`): until then the seats wait for them, held, for up
+to `offer_wait_seconds` (2 hours, never past the start), then go to the next in line. A seat map
+open on the live stream lets the line in when a hold lapses, so it never shows such a seat free.
+
+A cancelled show closes its line (`cancelled`): offers end, Claim is refused, and everyone in
+line sees it on My tickets (and gets an email where SMTP is on).
 
 shortcut: an offer is made on the next request that touches the show; with nobody looking, a
 lapsed hold waits for the next visitor. Upgrade with a scheduled sweep if waits matter.
@@ -51,8 +57,9 @@ from app.models import (
 from app.models.enums import BusinessStatus, FilmStatus, OrderStatus, ShowStatus
 from app.schemas.v3 import Claimed, ShowWaitlist, WaitlistOut
 from app.services import holds, outbox
+from app.services.auth import is_demo
 from app.services.demo import DEMO_BUSINESS, centre_pair
-from app.services.mail import mailer_for
+from app.services.mail import Mailer, mailer_for
 from app.services.orders import PAY_WINDOW, seat_label, show_out
 from app.services.schedules import IST, _Batch, booker_ids
 from app.services.shows import load, parse_id, show_lock, taken_seats
@@ -98,6 +105,18 @@ def _pick(screen: Screen, tiers: list[str], gone: set[str], n: int) -> list[str]
     return free[:n] if len(free) >= n else None
 
 
+async def _lapse(db: AsyncSession, show_id: uuid.UUID, now: datetime) -> None:
+    await db.execute(
+        update(WaitlistEntry)
+        .where(
+            WaitlistEntry.show_id == show_id,
+            WaitlistEntry.status == "offered",
+            WaitlistEntry.offered_until <= now,
+        )
+        .values(status="lapsed")
+    )
+
+
 async def offer_next(
     app: FastAPI, db: AsyncSession, redis: Redis | None, show_id: uuid.UUID, *, now: datetime
 ) -> list[WaitlistEntry]:
@@ -110,15 +129,7 @@ async def offer_next(
         return []
     show, _, screen, _ = await load(db, show_id, now)  # open shows only
     await show_lock(db, show.id)
-    await db.execute(
-        update(WaitlistEntry)
-        .where(
-            WaitlistEntry.show_id == show.id,
-            WaitlistEntry.status == "offered",
-            WaitlistEntry.offered_until <= now,
-        )
-        .values(status="lapsed")
-    )
+    await _lapse(db, show.id, now)
     queue = list(
         await db.scalars(
             select(WaitlistEntry)
@@ -134,19 +145,21 @@ async def offer_next(
         )
         tiers = [t["key"] for t in screen.tiers if t["key"] in on_sale]
         gone = await _gone(db, redis, show, now)
-        ttl = app.state.settings.hold_ttl_seconds
+        settings = app.state.settings
+        until_start = int((show.starts_at - now).total_seconds())
+        wait = max(settings.hold_ttl_seconds, min(settings.offer_wait_seconds, until_start))
         for entry in queue:  # strict order: whoever doesn't fit waits, and everyone after
             seats = _pick(screen, tiers, gone, entry.seats)
             if seats is None:
                 break
             try:
                 granted = await holds.acquire(
-                    redis, show.id, holder(entry.id), seats, ttl_seconds=ttl, now=datetime.now(UTC)
+                    redis, show.id, holder(entry.id), seats, ttl_seconds=wait, now=datetime.now(UTC)
                 )  # the clock at the hold, so `offered_until` never runs ahead of Redis
             except ApiError:
                 break  # a seat went in between: the next call tries again
-            entry.status, entry.offered_until, entry.offered_seats = (
-                "offered", granted.expires_at, seats,
+            entry.status, entry.offered_until, entry.offered_seats, entry.offer_seen_at = (
+                "offered", granted.expires_at, seats, None,
             )  # fmt: skip
             gone |= set(seats)
             offered.append(entry)
@@ -199,18 +212,68 @@ async def _mail_offers(
                 to=user.email,
                 kind="waitlist_offer",
                 order_id=None,
-                subject=f"Seats for {show.film.title} are yours for {minutes} minutes",
+                subject=f"Seats came free for {show.film.title}",
                 text=(
                     f"{n} {'seat' if n == 1 else 'seats'} came free for {show.film.title} at "
-                    f"{show.cinema.name} on {when}, and they're held for you alone for "
-                    f"{minutes} minutes.\n\n"
-                    f"Claim them: {web_url}/book/{entry.show_id}\n\n"
-                    "If you don't, they go to the next person in line."
+                    f"{show.cinema.name} on {when}, and they're held for you alone. Open the "
+                    f"link and you have {minutes} minutes from then to claim them:\n\n"
+                    f"{web_url}/book/{entry.show_id}\n\n"
+                    "If you don't open it in time, they go to the next person in line."
                 ),
             )  # fmt: skip
         )
     await db.commit()
     await outbox.deliver(db, mailer_for(app), [r.id for r in rows], now=now)
+
+
+async def close_line(db: AsyncSession, show: Show) -> list[WaitlistEntry]:
+    """The cinema cancelled `show` (called under its lock, before the cancel commits): everyone
+    in line is `cancelled`. Returns them, for `told_cancelled` once the cancel has committed."""
+    closed = list(
+        await db.scalars(
+            select(WaitlistEntry).where(
+                WaitlistEntry.show_id == show.id, WaitlistEntry.status.in_(LIVE)
+            )
+        )
+    )
+    for entry in closed:
+        entry.status = "cancelled"
+    return closed
+
+
+async def told_cancelled(
+    db: AsyncSession, redis: Redis | None, mailer: Mailer | None, closed: list[WaitlistEntry],
+    *, web_url: str, now: datetime,
+) -> None:  # fmt: skip
+    """Release the closed offers' seats and email everyone who was in line."""
+    if not closed:
+        return
+    for entry in closed:
+        if redis is not None and entry.offered_seats:
+            await holds.release(redis, entry.show_id, holder(entry.id), entry.offered_seats)
+    show, _ = await show_out(db, closed[0].show_id)
+    when = show.starts_at.astimezone(IST).strftime("%a %d %b, %I:%M %p").replace(" 0", " ")
+    rows = []
+    for entry in closed:
+        user = await db.get(User, entry.user_id)
+        if user is None:
+            continue
+        rows.append(
+            outbox.queue(
+                db,
+                to=user.email,
+                kind="waitlist_cancelled",
+                order_id=None,
+                subject=f"{show.film.title} on {when} was cancelled",
+                text=(
+                    f"{show.cinema.name} cancelled {show.film.title} on {when}, so the waitlist "
+                    "for it has closed. You weren't charged anything.\n\n"
+                    f"Other showtimes: {web_url.rstrip('/')}/movies/{show.film.slug}/shows"
+                ),
+            )  # fmt: skip
+        )
+    await db.commit()
+    await outbox.deliver(db, mailer, [r.id for r in rows], now=now)
 
 
 # --- the customer's side --------------------------------------------------------------------------
@@ -265,7 +328,25 @@ async def entry_out(db: AsyncSession, entry: WaitlistEntry) -> WaitlistOut:
         position=position,
         offered_until=entry.offered_until if entry.status == "offered" else None,
         offered_seats=labels,
+        offered_seat_ids=list(entry.offered_seats or []) if entry.status == "offered" else [],
     )
+
+
+async def _seen(
+    app: FastAPI, db: AsyncSession, redis: Redis | None, entry: WaitlistEntry, now: datetime
+) -> WaitlistEntry:
+    """The customer is looking at their offer: its 10 minutes start now (once)."""
+    if entry.status != "offered" or entry.offer_seen_at is not None or redis is None:
+        return entry
+    expires = await holds.restart(
+        redis, entry.show_id, holder(entry.id), entry.offered_seats or [],
+        ttl_seconds=app.state.settings.hold_ttl_seconds, now=datetime.now(UTC),
+    )  # fmt: skip
+    if expires is None:  # lapsed in between: the next read hands it on
+        return entry
+    entry.offer_seen_at, entry.offered_until = now, expires
+    await db.commit()
+    return entry
 
 
 async def _mine(db: AsyncSession, show_id: uuid.UUID, user_id: uuid.UUID) -> WaitlistEntry | None:
@@ -290,6 +371,8 @@ async def show_waitlist(
         .where(WaitlistEntry.show_id == show.id, WaitlistEntry.status == "waiting")
     )
     mine = await _mine(db, show.id, user.id) if user else None
+    if mine is not None:
+        mine = await _seen(app, db, redis, mine, now)
     free, mine_held = await _free_count(db, redis, show, now, holder)
     return ShowWaitlist(
         can_join=redis is not None and free == 0 and not mine_held,  # holding seats: book them
@@ -307,7 +390,15 @@ async def join(
     show, _, _, _ = await load(db, show_id, now)
     sid, uid = show.id, user.id  # plain values: a rollback below expires the objects
     if (found := await _mine(db, sid, uid)) is not None:
-        return await entry_out(db, found)
+        return await entry_out(db, await _seen(app, db, redis, found, now))
+    if is_demo(user) and sid != getattr(await _demo_show(db, now), "id", None):
+        # Anyone can be the demo customer: it waits for its own show, never ahead of real people.
+        raise ApiError(
+            "demo_waitlist",
+            "The demo account can only join its own sold-out show's waitlist. Sign in with "
+            "your email to join this one.",
+            status=403,
+        )
     if redis is None:
         raise ApiError("unavailable", "The waitlist is unavailable right now. Try again shortly.")
     free, mine_held = await _free_count(db, redis, show, now, holder)
@@ -342,10 +433,14 @@ async def _own(db: AsyncSession, entry_id: str, user: User) -> WaitlistEntry:
 
 
 async def claim(
-    db: AsyncSession, redis: Redis, entry_id: str, user: User, *, to: str, net: str, now: datetime
-) -> Claimed:
+    app: FastAPI, db: AsyncSession, redis: Redis, entry_id: str, user: User, *, to: str,
+    net: str, now: datetime,
+) -> Claimed:  # fmt: skip
     """The offered seats become the customer's own hold (`to`), with the time left on the offer."""
     entry = await _own(db, entry_id, user)
+    await load(db, entry.show_id, now)  # 410 once the show has started or was cancelled
+    entry = await _seen(app, db, redis, entry, now)  # claimed unseen: the 10 minutes from now
+    entry = await _own(db, entry_id, user)  # locked again: `_seen` may have committed
     seats = entry.offered_seats or []
     live = entry.status == "offered" and entry.offered_until and entry.offered_until > now
     moved = (
@@ -391,16 +486,14 @@ async def leave(
 async def my_waitlist(
     app: FastAPI, db: AsyncSession, redis: Redis | None, user: User, *, now: datetime
 ) -> list[WaitlistOut]:
-    """The customer's live places in line for shows still to come, offers first."""
+    """The customer's live places in line for shows still to come, offers first, and the lines
+    a cancelled show closed (so they hear it here)."""
+    live = (WaitlistEntry.status.in_(LIVE)) & (Show.status == ShowStatus.SCHEDULED)
     shows = list(
         await db.scalars(
             select(WaitlistEntry.show_id)
             .join(Show, Show.id == WaitlistEntry.show_id)
-            .where(
-                WaitlistEntry.user_id == user.id,
-                WaitlistEntry.status.in_(LIVE),
-                Show.starts_at > now,
-            )
+            .where(WaitlistEntry.user_id == user.id, live, Show.starts_at > now)
             .distinct()
         )
     )
@@ -412,13 +505,15 @@ async def my_waitlist(
             .join(Show, Show.id == WaitlistEntry.show_id)
             .where(
                 WaitlistEntry.user_id == user.id,
-                WaitlistEntry.status.in_(LIVE),
+                live | (WaitlistEntry.status == "cancelled"),
                 Show.starts_at > now,
             )
-            .order_by(WaitlistEntry.status, Show.starts_at)  # "offered" sorts before "waiting"
+            .order_by(Show.starts_at)
+            .execution_options(populate_existing=True)
         )
     )
-    return [await entry_out(db, e) for e in entries]
+    entries.sort(key=lambda e: e.status != "offered")  # offers first, then by start
+    return [await entry_out(db, await _seen(app, db, redis, e, now)) for e in entries]
 
 
 # --- the demo ---------------------------------------------------------------------------------
@@ -464,6 +559,7 @@ async def ensure_demo(
     screen = await db.get(Screen, show.screen_id)
     assert screen is not None
     await show_lock(db, show.id)
+    await _lapse(db, show.id, now)  # a visitor's unclaimed offer has ended: offer the next one
     prices = {
         p.tier_key: p.price_paise
         for p in await db.scalars(select(ShowPrice).where(ShowPrice.show_id == show.id))

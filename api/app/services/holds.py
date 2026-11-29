@@ -174,6 +174,23 @@ PUBLISH_H
 return #KEYS - 2
 """.replace("PUBLISH_H", PUB.format(msg="'h'"))
 
+# KEYS = hash, version, hold keys…; ARGV = holder, ttl_ms, now_ms, seat ids… — every seat still
+# `holder`'s gets a fresh `ttl` from now (a waitlist offer's clock starting when it's seen), all
+# or none. Returns the new deadline, 0 if any seat isn't the holder's any more.
+RESTART = """
+local holder, ttl, now = ARGV[1], tonumber(ARGV[2]), tonumber(ARGV[3])
+for i = 3, #KEYS do
+  if redis.call('GET', KEYS[i]) ~= holder then return 0 end
+end
+for i = 3, #KEYS do
+  redis.call('SET', KEYS[i], holder, 'PX', ttl)
+  redis.call('HSET', KEYS[1], ARGV[i + 1], holder .. '||' .. (now + ttl))
+end
+redis.call('INCR', KEYS[2])
+PUBLISH_H
+return now + ttl
+""".replace("PUBLISH_H", PUB.format(msg="'h'"))
+
 # KEYS = hash; ARGV = seat, value, seat, value… — drop mirror entries that are still the stale
 # value we read (a fresh hold written in between is left alone).
 PRUNE = """
@@ -352,6 +369,22 @@ async def transfer(
         return int(await redis.eval(TRANSFER, len(keys), *keys, src, dst, now, net, *seat_ids))  # type: ignore[misc]
     except RedisError as e:
         raise _unavailable(e) from e
+
+
+async def restart(
+    redis: Redis, showtime_id: uuid.UUID | str, holder: str, seat_ids: Sequence[str], *,
+    ttl_seconds: int, now: datetime,
+) -> datetime | None:  # fmt: skip
+    """`holder`'s seats, all `ttl_seconds` from `now`; None if any of them isn't theirs."""
+    keys = [hash_key(showtime_id), version_key(showtime_id)]
+    keys += [hold_key(showtime_id, s) for s in seat_ids]
+    try:
+        result = await redis.eval(  # type: ignore[misc]
+            RESTART, len(keys), *keys, holder, ttl_seconds * 1000, _ms(now), *seat_ids
+        )
+    except RedisError as e:
+        raise _unavailable(e) from e
+    return _at(int(result)) if int(result) else None
 
 
 async def clear_sold(redis: Redis | None, showtime_id: uuid.UUID, seat_ids: Iterable[str]) -> None:
