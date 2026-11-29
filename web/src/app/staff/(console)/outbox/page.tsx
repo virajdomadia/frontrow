@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
+import { RetryEmails } from "@/components/staff/RetryEmails";
+import { staffMe } from "@/components/staff/session";
 import { Empty, PageHead } from "@/components/staff/ui";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { stamp } from "@/components/owner/format";
 
 export const metadata: Metadata = { title: "Emails" };
 
@@ -20,15 +23,24 @@ const STATUS: Record<string, { label: string; tone: string }> = {
  * would have got.
  */
 export default async function OutboxPage() {
-  const mail = await api("/staff/outbox", { auth: true });
+  const [me, mail] = await Promise.all([staffMe(), api("/staff/outbox", { auth: true })]);
+  const demo = !!me?.is_demo;
+  const stuck = mail.filter((m) => m.status === "not_sent" || m.status === "failed").length;
   return (
     <>
       <PageHead
         title="Emails"
-        sub="Customer emails about refunds, cancelled shows and resent tickets, newest first. Money is settled first; an email that can't go out never undoes it."
+        sub={`Customer emails about refunds, cancelled shows and resent tickets, newest first. Money is settled first; an email that can't go out never undoes it.${
+          demo ? " The demo account sees only demo and sample customers' emails." : ""
+        }`}
+        action={stuck > 0 ? <RetryEmails stuck={stuck} demo={demo} /> : undefined}
       />
       {mail.length === 0 ? (
-        <Empty title="No emails yet" body="When a show is cancelled or a booking refunded, the buyer's email shows up here." />
+        <Empty title="No emails yet" body={
+            demo
+              ? "When a show with demo or sample bookings is cancelled, or one is refunded, the buyer's email shows up here."
+              : "When a show is cancelled or a booking refunded, the buyer's email shows up here."
+          } />
       ) : (
         <ul className="grid list-none gap-3 p-0">
           {mail.map((m) => (
@@ -38,7 +50,7 @@ export default async function OutboxPage() {
                 <span className={cn("rounded-sm px-2 py-0.5 text-xs font-semibold", STATUS[m.status]?.tone)}>{STATUS[m.status]?.label ?? m.status}</span>
               </div>
               <p className="mt-1 text-sm text-ink-2">
-                To {m.to} · {new Date(m.created_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })}
+                To {m.to} · {stamp(m.created_at)}
                 {m.error && <span className="text-red-dark"> · {m.error}</span>}
               </p>
               <details className="mt-2">

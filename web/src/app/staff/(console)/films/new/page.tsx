@@ -19,7 +19,7 @@ export default async function NewFilmPage({ searchParams }: Props) {
     <>
       <PageHead
         title="Add a film"
-        sub={requestId ? `Answering an owner's request for “${title ?? "a film"}” — saving links it, and they can schedule it straight away.` : "Every cinema on Frontrow can schedule it once it's now showing."}
+        sub={requestId ? `Answering an owner's request for “${title ?? "a film"}”. Saving links it, and they can schedule it straight away.` : "Every cinema on Frontrow can schedule it once it's now showing."}
         back={requestId ? { href: "/staff/requests", label: "Film requests" } : { href: "/staff/films", label: "Film catalogue" }}
       />
       <FilmForm requestId={requestId} initialTitle={title} demo={!!me?.is_demo} />

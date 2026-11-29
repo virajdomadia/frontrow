@@ -314,7 +314,7 @@ async def request_film(
     if existing is not None:
         raise ApiError(
             "conflict",
-            f"“{existing.title}” is already in the catalogue — schedule it directly.",
+            f"“{existing.title}” is already in the catalogue: schedule it directly.",
             details={"film": {"id": str(existing.id), "slug": existing.slug}},
         )
     req = FilmRequest(
@@ -727,6 +727,6 @@ async def check_in(
             seat=label, name=name, checked_in_at=at, admitted=admitted, sold=sold,
         )  # fmt: skip
     return CheckInResult(
-        result="valid", message="Valid — let them in", seat=label, name=name,
+        result="valid", message="Valid: let them in", seat=label, name=name,
         checked_in_at=stamped, admitted=admitted, sold=sold,
     )  # fmt: skip

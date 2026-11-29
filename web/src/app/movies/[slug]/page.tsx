@@ -28,7 +28,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const film = await getFilm((await params).slug);
   if (!film) return { title: "Film not found", robots: { index: false } };
   return {
-    title: `${film.title} — tickets in Bengaluru`,
+    title: `${film.title} tickets in Bengaluru`,
     description: film.synopsis.slice(0, 155),
     openGraph: { images: [{ url: film.poster_url }] },
   };
@@ -117,7 +117,7 @@ export default async function MoviePage({ params }: Props) {
                       ? `Bookings open closer to release on ${releaseFmt.format(new Date(film.release_date))}.`
                       : ended
                         ? "This film has finished its run."
-                        : "No shows on sale right now — cinemas are adding more."}
+                        : "No shows on sale right now. Cinemas are adding more."}
                   </p>
                 )}
                 {film.trailer_url && (

@@ -60,7 +60,7 @@ export default async function OwnerFilmsPage() {
                     {r.reply && <p className="mt-1 text-ink-2">Staff: “{r.reply}”</p>}
                     {r.film && (
                       <Link href={`/owner/shows/new?film=${r.film.id}`} className="mt-1 inline-block font-semibold underline underline-offset-4">
-                        {r.film.title} is in — schedule it →
+                        {r.film.title} is in: schedule it →
                       </Link>
                     )}
                   </li>

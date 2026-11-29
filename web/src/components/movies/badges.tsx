@@ -31,7 +31,7 @@ export const CERT_NOTE: Record<Cert, string> = {
   "UA 7+": "Parental guidance for children under 7",
   "UA 13+": "Parental guidance for children under 13",
   "UA 16+": "Parental guidance for children under 16",
-  A: "Adults only (18+) — ID may be checked at the door",
+  A: "Adults only (18+). ID may be checked at the door",
 };
 
 export const UNCERTIFIED_NOTE = "Not yet certified by the CBFC";

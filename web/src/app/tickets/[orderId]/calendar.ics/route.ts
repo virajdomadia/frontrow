@@ -21,7 +21,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ orderId: s
     start: st.starts_at,
     end: st.ends_at,
     location: `${st.cinema.name}, ${st.cinema.address}`,
-    description: `Frontrow tickets — seats ${order.seats.map((s) => s.label).join(", ")}. Show each seat's QR at the door.`,
+    description: `Frontrow tickets, seats ${order.seats.map((s) => s.label).join(", ")}. Show each seat's QR at the door.`,
     url: `${SITE_URL}/tickets/${order.id}`,
   });
   return new Response(body, {

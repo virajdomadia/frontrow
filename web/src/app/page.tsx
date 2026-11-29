@@ -42,7 +42,7 @@ export default async function Home() {
             </p>
             <SearchBox className="max-w-[520px]" />
             <div className="grid max-w-[680px] gap-2 pt-1">
-              <p className="text-xs font-semibold tracking-[.12em] text-ink-2 uppercase">Look around in one click — no email needed</p>
+              <p className="text-xs font-semibold tracking-[.12em] text-ink-2 uppercase">Look around in one click. No email needed</p>
               <DemoButtons />
             </div>
           </div>

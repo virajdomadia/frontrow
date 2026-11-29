@@ -58,6 +58,7 @@ SEAT_UNAVAILABLE = "seat_unavailable"  # the cinema blocked it while the custome
 SHOW_CANCELLED = "show_cancelled"  # the cinema cancelled the show (L5)
 SUPPORT = "support"  # Frontrow staff refunded it for the customer (L7)
 CASH_REFUND = "cash"  # a counter sale's refund is cash handed back at the box office (L5)
+VOIDED = "void"  # never captured: Razorpay releases the authorisation itself, nothing to refund
 
 OnPaid = Callable[[Order], Awaitable[None]]
 
@@ -247,8 +248,9 @@ async def settle_refund(db: AsyncSession, gateway: Gateway, order: Order) -> Non
 
 async def refund_order(
     db: AsyncSession, gateway: Gateway, order_id: uuid.UUID, reason: str
-) -> Order:
+) -> tuple[Order, bool]:
     """Refund a paid order in full, once, however often it's called (L5 cancel, L7 support).
+    Returns the order and whether this call is the one that refunded it.
 
     1. Under the order's row lock: paid → `refunded` with `reason`, and its tickets are voided
        (deleted, so the seats free up and the QR stops opening the door; the order and its seats
@@ -261,7 +263,8 @@ async def refund_order(
     order = await db.scalar(for_update(Order.id == order_id))
     if order is None:
         raise ApiError("not_found", "No such order")
-    if order.status == OrderStatus.PAID:
+    did = order.status == OrderStatus.PAID
+    if did:
         # Void only unscanned tickets; a scan committing at the same moment leaves its ticket,
         # and then nothing is refunded.
         total = await db.scalar(
@@ -288,7 +291,7 @@ async def refund_order(
         raise ApiError("conflict", "Only a paid order can be refunded", status=409)
     await db.commit()
     await settle_refund(db, gateway, order)
-    return order
+    return order, did
 
 
 async def view(
@@ -325,6 +328,7 @@ async def view(
         hold_expires_at=hold_expires_at,
         refund_reason=order.refund_reason,
         refund_pending=order.status == OrderStatus.REFUNDED and order.refund_id is None,
+        voided=order.refund_id == VOIDED,
         gateway=gateway.mode,
         razorpay_order_id=order.razorpay_order_id,
         key_id=gateway.key_id,
@@ -404,6 +408,73 @@ async def confirm(
         except Exception:  # the sale stands whatever happens to the email
             log.exception("after-payment hook failed for order %s", order.id)
     return order
+
+
+async def unsellable(db: AsyncSession, order: Order) -> str | None:
+    """Why this order's seats can't be sold right now, if they can't (cancelled beats blocked
+    beats sold). A hint outside the show lock; `confirm` decides under it."""
+    if await db.scalar(select(Show.status).where(Show.id == order.show_id)) == ShowStatus.CANCELLED:
+        return SHOW_CANCELLED
+    sold, blocked = await taken_seats(db, order.show_id)
+    seats = {
+        str(s)
+        for s in await db.scalars(select(OrderSeat.seat_id).where(OrderSeat.order_id == order.id))
+    }
+    if set(blocked) & seats:
+        return SEAT_UNAVAILABLE
+    return SEAT_SOLD if set(sold) & seats else None
+
+
+async def take_payment(
+    db: AsyncSession,
+    redis: Redis | None,
+    gateway: Gateway,
+    order_id: uuid.UUID,
+    *,
+    payment_id: str,
+    captured: bool,
+    now: datetime,
+    method: str | None = None,
+    on_paid: OnPaid | None = None,
+) -> Order:
+    """A gateway payment for this order, from `verify` or the webhook. Captured only while the
+    order still needs paying and can still sell; the order's row lock is held through the
+    capture, so a second attempt waits and then sees the first.
+
+    - The order is already paid or refunded with another payment: a second attempt (a late UPI
+      collect, a second tab). Never kept: refunded if it was captured, else left uncaptured,
+      which Razorpay voids on its own with no fee.
+    - The same payment again (a retry, a late webhook): nothing to capture, `confirm` no-ops.
+    - The seats can't sell (show cancelled, seat sold or blocked): not captured, so it voids;
+      the order reads refunded (`refund_id = VOIDED`)."""
+    order = await db.scalar(for_update(Order.id == order_id))
+    if order is None:
+        raise ApiError("not_found", "No such order")
+    settled = order.status in (OrderStatus.PAID, OrderStatus.REFUNDED)
+    if settled and order.razorpay_payment_id != payment_id:
+        log.warning("order %s: extra payment %s not kept", order.id, payment_id)
+        # Refunded before anything commits: a failure rolls the webhook's event row back too,
+        # so Razorpay retries (and `Gateway.refund` adopts a refund it already made).
+        if captured and await gateway.refund(payment_id, order.total_paise) is None:
+            raise ApiError(
+                "payment_unavailable", "We couldn't settle that payment just now. Try again.",
+                status=503,
+            )  # fmt: skip
+        await db.commit()
+        return order
+    if not settled and not captured:
+        if reason := await unsellable(db, order):
+            order.status, order.refund_reason = OrderStatus.REFUNDED, reason
+            order.refund_id = VOIDED
+            order.razorpay_payment_id = payment_id
+            order.payment_method = method or "Razorpay"
+            await db.commit()
+            log.info("order %s: payment %s left uncaptured (%s)", order.id, payment_id, reason)
+            return order
+        await gateway.capture(payment_id, order.total_paise)
+    return await confirm(
+        db, redis, gateway, order.id, payment_id=payment_id, now=now, method=method, on_paid=on_paid
+    )
 
 
 async def mark_failed(db: AsyncSession, razorpay_order_id: str) -> None:

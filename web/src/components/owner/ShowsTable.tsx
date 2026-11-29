@@ -25,6 +25,7 @@ export function ShowsTable({ shows, now = Date.now() }: { shows: OwnerShow[]; no
         <tbody>
           {shows.map((s) => {
             const played = new Date(s.ends_at).getTime() < now;
+            const started = new Date(s.starts_at).getTime() <= now;
             return (
               <tr key={s.id} className="border-b border-border last:border-0">
                 <td className="px-4 py-3 font-cond text-2xl font-bold tabular-nums">{clock(s.starts_at)}</td>
@@ -44,7 +45,7 @@ export function ShowsTable({ shows, now = Date.now() }: { shows: OwnerShow[]; no
                 </td>
                 <td className="px-4 py-3 text-right font-semibold tabular-nums">{rupees(s.revenue_paise)}</td>
                 <td className="px-4 py-3">
-                  <StatusBadge status={s.status === "cancelled" ? "cancelled" : played ? "past" : s.public ? "public" : "private"} />
+                  <StatusBadge status={s.status === "cancelled" ? "cancelled" : played ? "past" : started ? "started" : s.public ? "public" : "private"} />
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex justify-end gap-2">

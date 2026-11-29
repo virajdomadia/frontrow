@@ -4,13 +4,17 @@ import { staffMe } from "@/components/staff/session";
 import { Card, Empty, PageHead, StatusPill, Tabs, shortDate } from "@/components/staff/ui";
 import { api } from "@/lib/api";
 
-export const metadata: Metadata = { title: "Approvals" };
 
 const STATUSES = ["pending", "verified", "suspended", "rejected", "all"] as const;
 type Status = (typeof STATUSES)[number];
 const LABEL: Record<Status, string> = { pending: "Waiting", verified: "Verified", suspended: "Suspended", rejected: "Rejected", all: "All" };
 
 type Props = { searchParams: Promise<{ status?: string | string[] }> };
+
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  const raw = (await searchParams).status;
+  return { title: !raw || raw === "pending" ? "Approvals" : "Cinemas" };
+}
 
 /** T4 · approvals and T5 · cinema list: approve (their shows go public), reject, suspend or reinstate. */
 export default async function BusinessesPage({ searchParams }: Props) {
@@ -24,7 +28,7 @@ export default async function BusinessesPage({ searchParams }: Props) {
       {status === "pending" ? (
         <PageHead
           title="Cinema approvals"
-          sub="Every new business is checked once — call the phone number, look at the cinemas — before anything it builds goes public."
+          sub="Every new business is checked once (call the phone number, look at the cinemas) before anything it builds goes public."
         />
       ) : (
         <PageHead
@@ -39,7 +43,13 @@ export default async function BusinessesPage({ searchParams }: Props) {
       {businesses.length === 0 ? (
         <Empty
           title={status === "pending" ? "Nothing waiting" : status === "all" ? "No businesses yet" : `No ${LABEL[status].toLowerCase()} businesses`}
-          body={status === "pending" ? "New registrations from the business door appear here." : "Decisions you make show up here."}
+          body={
+            status === "pending"
+              ? "New registrations from the business door appear here."
+              : demo
+                ? "Businesses land here when real staff decide on them. The demo account can look, not decide."
+                : "Decisions you make show up here."
+          }
         />
       ) : (
         <ul className="grid list-none gap-4 p-0 xl:grid-cols-2">
@@ -73,7 +83,7 @@ export default async function BusinessesPage({ searchParams }: Props) {
                         </div>
                       ))
                     ) : (
-                      <span className="text-muted-foreground">—</span>
+                      <span className="text-muted-foreground">-</span>
                     )}
                   </dd>
                   <dt className="font-semibold text-ink-2">Cinemas</dt>
@@ -99,7 +109,7 @@ export default async function BusinessesPage({ searchParams }: Props) {
                       <span className="text-muted-foreground"> · hidden while suspended</span>
                     )}
                     {(b.status === "pending" || b.status === "rejected") && b.scheduled_shows > 0 && (
-                      <span className="text-muted-foreground"> — public as soon as you approve</span>
+                      <span className="text-muted-foreground"> · public as soon as you approve</span>
                     )}
                   </dd>
                 </dl>

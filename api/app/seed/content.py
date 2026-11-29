@@ -572,9 +572,9 @@ FILM_REQUESTS = [
     (
         "orbit-cinemas",
         "Jumanji: Open World",
-        "Sony's English, Hindi, Tamil and Telugu versions — Indian date still to be confirmed.",
+        "Sony's English, Hindi, Tamil and Telugu versions. Indian date still to be confirmed.",
     ),
-    ("lakeview-pictures", "Gunmaaster G9", "Hindi, in cinemas from 27 Nov — evening shows."),
+    ("lakeview-pictures", "Gunmaaster G9", "Hindi, in cinemas from 27 Nov, evening shows."),
 ]
 
 # The demo customer's played booking: (film slug, days ago, IST time, tier, seats) at

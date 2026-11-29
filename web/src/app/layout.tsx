@@ -10,7 +10,7 @@ const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains", 
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: { default: "Frontrow — pick your seat, live", template: "%s · Frontrow" },
+  title: { default: "Frontrow: pick your seat, live", template: "%s · Frontrow" },
   description: "Movie tickets for Bengaluru with a live seat map: a seat is held for you for ten minutes the moment you tap it.",
   icons: { icon: "/favicon.svg" },
 };

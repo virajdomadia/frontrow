@@ -227,11 +227,12 @@ async def announce(redis: Redis | None, showtime_id: uuid.UUID, kind: str) -> No
 
 async def take_slot(redis: Redis, key: str, cap: int, settings: Settings) -> bool:
     """One of `cap` concurrent slots (open live streams per network), else False. The key lives a
-    minute past a stream's life, so a slot a crashed function never gave back frees itself."""
+    minute past a stream's life from its first slot, not refreshed by later ones, so a slot a
+    crashed function never gave back frees itself even while the network keeps streaming."""
     try:
         async with redis.pipeline(transaction=True) as pipe:
             pipe.incr(key)
-            pipe.expire(key, settings.stream_seconds + 60)
+            pipe.expire(key, settings.stream_seconds + 60, nx=True)
             count, _ = await pipe.execute()
         if int(count) <= cap:
             return True
@@ -241,9 +242,13 @@ async def take_slot(redis: Redis, key: str, cap: int, settings: Settings) -> boo
     return False
 
 
+# A slot given back after its key expired must not go below 0 (that would be a spare slot).
+GIVE = "if tonumber(redis.call('get', KEYS[1]) or '0') > 0 then redis.call('decr', KEYS[1]) end"
+
+
 async def give_slot(redis: Redis, key: str) -> None:
     try:
-        await redis.decr(key)
+        await redis.eval(GIVE, 1, key)  # type: ignore[misc]
     except RedisError as e:
         log.warning("could not give back a stream slot: %s", e)
 

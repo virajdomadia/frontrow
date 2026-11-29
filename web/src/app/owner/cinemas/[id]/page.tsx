@@ -26,7 +26,7 @@ export default async function CinemaPage({ params, searchParams }: Props) {
       <PageHead title={cinema.name} sub={cinema.address} back={{ href: "/owner/cinemas", label: "Cinemas" }} />
       {(isNew || added) && (
         <p role="status" className="mb-6 rounded-card border border-mint/40 bg-mint/10 px-4 py-3 text-[15px] text-ink">
-          {added ? `${added} is ready — seats generated.` : "Cinema added."} Next: {added ? "schedule shows on it" : "add its screens"}.
+          {added ? `${added} is ready, seats generated.` : "Cinema added."} Next: {added ? "schedule shows on it" : "add its screens"}.
         </p>
       )}
       <div className="grid items-start gap-8 lg:grid-cols-[1fr_1fr]">

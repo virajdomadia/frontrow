@@ -14,7 +14,7 @@ import uuid
 from datetime import datetime
 from html import escape
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -83,3 +83,25 @@ async def deliver(
             except MailError as e:
                 row.status, row.error = "failed", str(e)
         await db.commit()
+
+
+async def retry(db: AsyncSession, mailer: Mailer, *, now: datetime) -> int:
+    """Send again what didn't go out: `not_sent` (SMTP was off then) and `failed`, oldest first,
+    SEND_AT_MOST a call. Returns how many were tried."""
+    stuck = (
+        select(EmailOutbox.id)
+        .where(EmailOutbox.status.in_(("not_sent", "failed")))
+        .order_by(EmailOutbox.created_at)
+        .limit(SEND_AT_MOST)
+    )
+    ids = list(
+        await db.scalars(
+            update(EmailOutbox)
+            .where(EmailOutbox.id.in_(stuck))
+            .values(status="queued", error=None)
+            .returning(EmailOutbox.id)
+        )
+    )
+    await db.commit()
+    await deliver(db, mailer, ids, now=now)
+    return len(ids)

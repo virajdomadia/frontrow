@@ -29,12 +29,12 @@ const POSTERS = [
 const FORMATS = ["2D", "3D", "IMAX"] as const;
 const CERTS = [
   ["", "Not yet certified"],
-  ["U", "U — all ages"],
-  ["UA 7+", "UA 7+ — parental guidance under 7"],
-  ["UA 13+", "UA 13+ — parental guidance under 13"],
-  ["UA 16+", "UA 16+ — parental guidance under 16"],
-  ["UA", "UA — parental guidance (pre-2024 certificate)"],
-  ["A", "A — adults only (18+)"],
+  ["U", "U: all ages"],
+  ["UA 7+", "UA 7+: parental guidance under 7"],
+  ["UA 13+", "UA 13+: parental guidance under 13"],
+  ["UA 16+", "UA 16+: parental guidance under 16"],
+  ["UA", "UA: parental guidance (pre-2024 certificate)"],
+  ["A", "A: adults only (18+)"],
 ] as const;
 const STATUSES = [
   ["coming_soon", "Coming soon"],
@@ -121,7 +121,7 @@ export function FilmForm({
         e instanceof ApiRequestError && e.body.code === "demo_read_only"
           ? DEMO_REASON
           : e instanceof ApiRequestError && e.status === 422
-            ? "Some fields need a look — see the notes below each one."
+            ? "Some fields need a look. See the notes below each one."
             : messageOf(e),
       );
       setFields(fieldErrors(e));
@@ -290,7 +290,7 @@ export function FilmForm({
           </div>
           <PosterPicker value={poster} onChange={setPoster} label="Poster" />
           {note("poster_url")}
-          <p className="text-xs text-ink-3">Films are real, so posters are our own typographic art (api/scripts/make_posters.py) — never studio artwork.</p>
+          <p className="text-xs text-ink-3">Films are real, so posters are our own typographic art (api/scripts/make_posters.py), never studio artwork.</p>
         </div>
         <div className="grid gap-3 rounded-card border border-border bg-plum-2 p-5">
           <h2 className="font-cond text-xl font-bold uppercase">Banner</h2>

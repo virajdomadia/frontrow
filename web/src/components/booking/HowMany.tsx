@@ -88,8 +88,13 @@ export function HowMany({
           </button>
         ))}
       </div>
-      <Button type="button" className="mt-5 w-full" disabled={!agreed} onClick={() => onPick(n)}>
-        Select {n} {n === 1 ? "seat" : "seats"}
+      {!agreed && (
+        <p id="how-many-why" className="mt-5 text-sm text-ink-2">
+          Tick &ldquo;Everyone in my booking is 18 or older&rdquo; above to go on.
+        </p>
+      )}
+      <Button type="button" className={cn("w-full", agreed ? "mt-5" : "mt-2")} disabled={!agreed} aria-describedby={agreed ? undefined : "how-many-why"} onClick={() => onPick(n)}>
+        {`Select ${n} ${n === 1 ? "seat" : "seats"}`}
       </Button>
     </dialog>
   );

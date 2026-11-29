@@ -57,12 +57,12 @@ export function ShowFloor({
           {show.film.title} <span className="font-normal text-muted-foreground normal-case">· {showTime(show.starts_at)} · {show.screen_name}</span>
         </h2>
         {new Date(show.starts_at).getTime() > Date.now() && (
-          <Button variant="paper" size="sm" disabled={demo} onClick={() => setCancelling(true)}>
+          <Button variant="paper" size="sm" onClick={() => setCancelling(true)}>
             Cancel show
           </Button>
         )}
       </div>
-      <CancelDialog open={cancelling} show={show} onClose={() => setCancelling(false)} onDone={onCancelled} />
+      <CancelDialog open={cancelling} show={show} demo={demo} onClose={() => setCancelling(false)} onDone={onCancelled} />
       {error ? (
         <p role="alert" className="mt-3 text-sm text-red-dark">
           {error}
@@ -80,7 +80,7 @@ function Floor({ show, demo, onChange, layout, seats }: { show: OwnerShow; demo:
   const index = useMemo(() => indexLayout(layout), [layout]);
   const palette = useMemo(() => tierPalette(layout.tiers, Object.fromEntries(layout.tiers.map((t, i) => [t.key, i]))), [layout.tiers]);
   const tierText = useMemo(() => Object.fromEntries(layout.tiers.map((t) => [t.key, t.label])), [layout.tiers]);
-  const { state, polling, stale } = useSeatState(`/owner/shows/${show.id}`, seats);
+  const { state, polling, stale, paused } = useSeatState(`/owner/shows/${show.id}`, seats);
   const [mode, setMode] = useState<Mode>("sell");
   const [picked, setPicked] = useState<string[]>([]);
   const [receipt, setReceipt] = useState<TicketBundle | null>(null);
@@ -183,7 +183,7 @@ function Floor({ show, demo, onChange, layout, seats }: { show: OwnerShow; demo:
         <span>
           {show.sold} sold · {show.blocked} blocked · {show.seat_count - show.sold - show.blocked} left
         </span>
-        <span className={stale ? "text-amber" : "text-ink-3"}>{stale ? "Reconnecting…" : polling ? "Live · refreshes every 5 s" : "Live"}</span>
+        <span className={stale ? "text-amber" : "text-ink-3"}>{paused ? "Paused while idle: tap to catch up" : stale ? "Reconnecting…" : polling ? "Live · refreshes every 5 s" : "Live"}</span>
         <span>Outlined seats are blocked; grey ones are held by customers.</span>
       </p>
       <SeatMap
@@ -341,9 +341,22 @@ const EMAIL_WORDS: Record<string, string> = {
 
 /** L5 · Cancel a show: a reason for the buyers, then refund everyone and email them. The API
  *  works in batches and is safe to repeat, so the dialog calls it until nothing is left. */
-function CancelDialog({ open, show, onClose, onDone }: { open: boolean; show: OwnerShow; onClose: () => void; onDone: (summary: string) => void }) {
+function CancelDialog({
+  open,
+  show,
+  demo,
+  onClose,
+  onDone,
+}: {
+  open: boolean;
+  show: OwnerShow;
+  demo: boolean;
+  onClose: () => void;
+  onDone: (summary: string) => void;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const demoId = useId();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -401,7 +414,8 @@ function CancelDialog({ open, show, onClose, onDone }: { open: boolean; show: Ow
         </div>
         <p className="text-sm text-ink-2">
           {show.film.title} · {showTime(show.starts_at)} · {show.screen_name}. {show.sold} {show.sold === 1 ? "ticket" : "tickets"} sold: every
-          online buyer is refunded in full and emailed; counter buyers get cash back at the box office. This can&apos;t be undone.
+          online buyer is refunded in full and an email to each is queued; counter buyers get cash back at the box office. This can&apos;t be
+          undone.
         </p>
         <label className="grid gap-1.5 text-sm font-semibold">
           Reason (buyers see it)
@@ -420,11 +434,16 @@ function CancelDialog({ open, show, onClose, onDone }: { open: boolean; show: Ow
             {error}
           </p>
         )}
+        {demo && (
+          <p id={demoId} className="rounded-btn bg-amber/10 px-3 py-2 text-sm text-ink">
+            The demo owner can look but not cancel: this is a real, public cinema, and its buyers would be refunded.
+          </p>
+        )}
         <div className="flex flex-wrap justify-end gap-3">
           <Button type="button" variant="paper" onClick={onClose}>
             Keep the show
           </Button>
-          <Button type="submit" disabled={busy || reason.trim().length < 3}>
+          <Button type="submit" disabled={demo || busy || reason.trim().length < 3} aria-describedby={demo ? demoId : undefined}>
             {busy ? "Refunding…" : "Cancel and refund everyone"}
           </Button>
         </div>

@@ -15,7 +15,7 @@ from app.models.enums import OrderStatus
 from app.seed import seed
 from app.services import orders as order_svc
 from app.services.schedules import IST
-from tests.helpers import demo, tab
+from tests.helpers import demo, orbit_owner, tab
 from tests.test_boxoffice import orbit_show
 from tests.test_cancel import CountingGateway, buy
 
@@ -27,7 +27,7 @@ async def expected(db: AsyncSession, since: datetime) -> tuple[int, int, int]:
     tickets = await db.scalar(select(func.count()).select_from(OrderSeat).join(Order).where(*paid))
     sales, fee = (
         await db.execute(
-            select(func.sum(Order.total_paise), func.sum(Order.fee_paise)).where(*paid)
+            select(func.sum(Order.subtotal_paise), func.sum(Order.fee_paise)).where(*paid)
         )
     ).one()
     return tickets or 0, sales or 0, fee or 0
@@ -69,6 +69,14 @@ async def test_numbers_match_the_orders(
             assert films and films == sorted(films, key=lambda f: -f["tickets"])
             assert len(films) <= 5 and len(body["cinemas"]) <= 5
             assert sum(c["tickets"] for c in body["cinemas"]) <= body["tickets"]
+
+        # One cinema's "booked today" never exceeds the whole marketplace's (one definition).
+        market = (await staff.get("/staff/marketplace", params={"period": "today"})).json()
+        async with tab(db_app) as owner:
+            await orbit_owner(db_app, owner, db)
+            board = (await owner.get("/owner/today")).json()
+        assert 3 <= board["booked_tickets"] <= market["tickets"]
+        assert board["booked_paise"] <= market["sales_paise"]
 
         # Cached for a minute: a new sale shows on the next minute's read, not this one.
         before = (await staff.get("/staff/marketplace", params={"period": "today"})).json()

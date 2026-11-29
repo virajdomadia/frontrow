@@ -36,7 +36,7 @@ export default async function OwnerLayout({ children }: { children: React.ReactN
         <div role="status" className="mx-auto mt-4 w-[min(1280px,100%-32px)] lg:w-[min(1280px,100%-64px)] rounded-card border border-amber/40 bg-amber/10 px-4 py-3 text-[15px]">
           <b className="font-semibold text-ink">Pending verification.</b>{" "}
           <span className="text-ink-2">
-            Build everything now — cinemas, screens, shows. Nothing is public until Frontrow staff approve {business.name}; we
+            Build everything now: cinemas, screens, shows. Nothing is public until Frontrow staff approve {business.name}; we
             usually call {business.phone} within a working day.
           </span>
         </div>
@@ -48,7 +48,7 @@ export default async function OwnerLayout({ children }: { children: React.ReactN
             <p className="text-[15px] text-ink-2">
               Frontrow staff said: <q className="font-medium text-ink">{business.review_note ?? "No reason given."}</q>
             </p>
-            <p className="text-sm text-ink-3">Fix your details and send them again — you go straight back into the review queue.</p>
+            <p className="text-sm text-ink-3">Fix your details and send them again; you go straight back into the review queue.</p>
           </div>
           <BusinessForm mode="resubmit" initial={{ name: business.name, phone: business.phone }} />
         </div>

@@ -19,6 +19,7 @@ from app.models import Business
 from app.models.enums import BusinessStatus
 from app.redis import redis_for
 from app.seed import seed
+from app.services.auth import initials
 from tests.helpers import code_sign_in, demo, open_show, tab
 
 pytestmark = [pytest.mark.db, pytest.mark.redis]
@@ -203,3 +204,10 @@ async def test_bearer_tokens(db_engine: AsyncEngine, db_app: FastAPI) -> None:
         assert (await phone.get("/auth/me", headers=headers)).json()["email"] == "app@example.com"
         assert (await phone.request("DELETE", "/auth/token", headers=headers)).status_code == 204
         assert (await phone.get("/auth/me", headers=headers)).status_code == 401
+
+
+def test_initials_skip_a_bracketed_label() -> None:
+    """The demo wall's masking: "Kavitha (Cinema demo)" was shown as "K. (. d."."""
+    assert initials("Kavitha (Cinema demo)") == "K."
+    assert initials("Aarav  Shah") == "A. S."
+    assert initials("(demo)") == "?"

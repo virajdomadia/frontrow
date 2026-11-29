@@ -45,7 +45,7 @@ export function FilmRequestForm() {
   return (
     <form onSubmit={submit} className="fr-stub grid gap-4 p-5 text-ink">
       <h2 className="font-cond text-2xl font-extrabold uppercase">Request a missing film</h2>
-      <p className="text-sm text-ink-2">Frontrow staff add it to the shared catalogue — usually within a day — and you&apos;ll see it below.</p>
+      <p className="text-sm text-ink-2">Frontrow staff add it to the shared catalogue (usually within a day) and you&apos;ll see it below.</p>
       <label className={field.label}>
         Film title
         <input name="title" required maxLength={120} placeholder="Kaveri Express" className={field.input} aria-invalid={!!fields.title} />

@@ -41,10 +41,12 @@ export function SupportActions({
     setError("");
     setDone("");
     try {
-      await send("POST", `/staff/orders/${id}/${kind}`, kind === "refund" ? { reason } : undefined);
+      const b = await send<{ emails: { kind: string; status: string }[] }>("POST", `/staff/orders/${id}/${kind}`, kind === "refund" ? { reason } : undefined);
       setRefunding(false);
       setReason("");
-      setDone(kind === "resend" ? "Ticket email sent again. Its status is listed under Emails." : "");
+      // Say what actually happened to the email: with SMTP off it is recorded, not sent.
+      const last = b.emails.filter((e) => e.kind === "ticket_resent").at(-1)?.status;
+      setDone(kind === "resend" ? (last === "sent" ? "Ticket email sent again." : `Ticket email recorded but not sent (${last === "not_sent" ? "email is off on this site" : (last ?? "unknown")}). See Emails.`) : "");
       router.refresh();
     } catch (e) {
       setError(friendly(e));

@@ -116,7 +116,7 @@ export function RequestActions({
               value={reply}
               onChange={(e) => setReply(e.target.value)}
               className={cn(inputClass)}
-              placeholder="e.g. No distributor confirmation yet — ask again once prints are confirmed."
+              placeholder="e.g. No distributor confirmation yet. Ask again once prints are confirmed."
             />
             <span className="text-xs font-normal text-ink-3">The owner sees this next to their request.</span>
           </label>

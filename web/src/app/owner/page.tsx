@@ -85,7 +85,7 @@ export default async function OwnerOverview() {
           body={
             next
               ? `${business.upcoming_shows} upcoming shows. The next day with shows is ${dayName(next.date)}.`
-              : "Schedule a film on one of your screens — a day, a week or a month of shows in one go."
+              : "Schedule a film on one of your screens: a day, a week or a month of shows in one go."
           }
           href={next ? `/owner/shows?date=${next.date}` : "/owner/shows/new"}
           cta={next ? `See ${dayName(next.date)} · ${next.show_count} shows` : "Schedule shows"}

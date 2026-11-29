@@ -120,6 +120,11 @@ async def test_a_payment_after_the_cancel_is_refunded(
         paid = (await c.post(f"/orders/{made.json()['id']}/demo-pay")).json()
         assert paid["status"] == "refunded" and paid["refund_reason"] == "show_cancelled"
     assert len(gateway.refunds) == 1
+    # The late payer gets the cancellation email without the owner cancelling again.
+    mail = await db.scalar(
+        select(EmailOutbox).where(EmailOutbox.order_id == uuid.UUID(made.json()["id"]))
+    )
+    assert mail is not None and mail.kind == "show_cancelled" and mail.status == "sent"
 
 
 async def test_email_trouble_never_undoes_a_refund(
@@ -146,6 +151,27 @@ async def test_no_smtp_records_not_sent(
         db_app.state.mailer = None  # a deployment with SMTP off
         res = await owner.post(f"/owner/shows/{found.show.id}/cancel", json={"reason": REASON})
     assert res.json()["emails"].get("not_sent") == 1 and res.json()["refund_pending"] == 0
+    # Once SMTP is set up, staff send what was missed (and only that).
+    boss = User(email="ops@frontrow.example", name="Ops", is_staff=True)
+    db.add(boss)
+    await db.commit()
+    db_app.state.mailer = Outbox()
+    async with tab(db_app) as staff:
+        await code_sign_in(db_app, staff, boss.email, door="staff", name=None)
+        db_app.state.mailer = None
+        off = await staff.post("/staff/outbox/retry")
+        assert off.status_code == 503 and off.json()["error"]["code"] == "email_unavailable"
+        mailer = db_app.state.mailer = Outbox()
+        res = await staff.post("/staff/outbox/retry")
+        assert res.status_code == 200, res.text
+        mine = [m["status"] for m in res.json() if m["to"] == "buyer0@example.com"]
+        assert mine == ["sent"]  # seeded bookers' rows stay `skipped`
+        assert [m.to for m in mailer.sent] == ["buyer0@example.com"]
+        await staff.post("/staff/outbox/retry")
+        assert len(mailer.sent) == 1  # nothing sent twice
+    async with tab(db_app) as viewer:
+        await demo(viewer, "staff")
+        assert (await viewer.post("/staff/outbox/retry")).status_code == 403
 
 
 async def test_big_show_finishes_over_several_calls(
@@ -164,7 +190,7 @@ async def test_big_show_finishes_over_several_calls(
     assert len(gateway.refunds) == len(set(gateway.refunds)) == 5
 
 
-async def test_demo_owner_cannot_cancel_and_demo_staff_sees_masked_mail(
+async def test_demo_owner_cannot_cancel_and_demo_staff_see_no_real_mail(
     db_engine: AsyncEngine, db: AsyncSession, db_app: FastAPI
 ) -> None:
     found, gateway, _ = await setup(db_engine, db, db_app, buyers=1)
@@ -178,9 +204,9 @@ async def test_demo_owner_cannot_cancel_and_demo_staff_sees_masked_mail(
         await owner.post(f"/owner/shows/{found.show.id}/cancel", json={"reason": REASON})
     async with tab(db_app) as staff:
         await demo(staff, "staff")
-        mail = [m for m in (await staff.get("/staff/outbox")).json() if m["status"] == "sent"]
-        assert len(mail) == 1 and mail[0]["to"] == "b***@example.com"
-        assert REASON in mail[0]["body"]
+        # A real customer's email isn't for the demo staff (the same wall as Support).
+        seen = (await staff.get("/staff/outbox")).json()
+        assert all(m["to"].endswith("frontrow.demo") for m in seen)  # seeded bookers at most
     async with tab(db_app) as staff:
         boss = User(email="ops@frontrow.example", name="Ops", is_staff=True)
         db.add(boss)

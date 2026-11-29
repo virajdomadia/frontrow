@@ -55,7 +55,7 @@ export function Stat({ label, value, hint }: { label: string; value: React.React
 
 const badgeBase = "inline-block rounded-sm px-[7px] py-[3px] text-xs font-semibold tracking-[.06em] uppercase";
 
-export type BadgeKind = "public" | "private" | "pending" | "verified" | "rejected" | "suspended" | "cancelled" | "past" | "open" | "added" | "declined";
+export type BadgeKind = "public" | "private" | "pending" | "verified" | "rejected" | "suspended" | "cancelled" | "started" | "past" | "open" | "added" | "declined";
 
 export function StatusBadge({ status }: { status: BadgeKind }) {
   const look = {
@@ -69,11 +69,12 @@ export function StatusBadge({ status }: { status: BadgeKind }) {
     declined: "bg-red/12 text-red-dark",
     suspended: "bg-red/12 text-red-dark",
     cancelled: "bg-red/12 text-red-dark",
+    started: "bg-ink/8 text-ink",
     past: "bg-ink/8 text-ink-3",
   }[status];
   const text = {
     public: "Public", private: "Not public yet", pending: "Pending verification", verified: "Verified",
-    rejected: "Rejected", suspended: "Suspended", cancelled: "Cancelled", past: "Played",
+    rejected: "Rejected", suspended: "Suspended", cancelled: "Cancelled", started: "Started", past: "Played",
     open: "Open", added: "Added", declined: "Declined",
   }[status];
   return <span className={cn(badgeBase, look)}>{text}</span>;

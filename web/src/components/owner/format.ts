@@ -21,14 +21,7 @@ const partsFmt = new Intl.DateTimeFormat("en-CA", {
   minute: "2-digit",
   hourCycle: "h23",
 });
-const paidFmt = new Intl.DateTimeFormat("en-GB", {
-  timeZone: TZ,
-  day: "numeric",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
+const paidDayFmt = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, day: "numeric", month: "short" });
 
 /** "Sat 27 Nov · 7:30 PM" */
 export function dateTime(iso: string) {
@@ -36,9 +29,9 @@ export function dateTime(iso: string) {
   return `${fullFmt.format(d)} · ${timeFmt.format(d).toUpperCase().replace(/\s+/g, " ")}`;
 }
 
-/** "27 Nov, 18:04" — for paid-at columns. */
+/** "27 Nov, 6:04 PM": for paid-at columns (12-hour, like every time on Frontrow). */
 export function stamp(iso: string | null | undefined) {
-  return iso ? paidFmt.format(new Date(iso)) : "—";
+  return iso ? `${paidDayFmt.format(new Date(iso))}, ${clock(iso)}` : "-";
 }
 
 /** IST `{ date: "2026-11-27", time: "19:30" }` for `<input type=date|time>` values. */
@@ -63,16 +56,16 @@ export const TEMPLATE_LABEL: Record<"grid" | "stalls_balcony", string> = {
 };
 
 const dayFmt = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, weekday: "short", day: "numeric", month: "short" });
-const clockFmt = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
 
 /** "2026-11-27" (an IST day key) → "Fri 27 Nov". */
 export function dayName(key: string) {
   return dayFmt.format(new Date(`${key}T12:00:00+05:30`));
 }
 
-/** "19:30" in IST. */
+/** "7:30 PM" in IST. */
 export function clock(iso: string) {
-  return clockFmt.format(new Date(iso));
+  return timeFmt.format(new Date(iso)).toUpperCase().replace(/\s+/g, " ");
 }
 
 /** Today's IST day key. */

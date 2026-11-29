@@ -58,7 +58,7 @@ export default async function OwnerShowsPage({ searchParams }: Props) {
       ) : (
         <Empty
           title="Nothing scheduled this day"
-          body="Pick a film, a screen, the days and times and a price per tier — Frontrow creates every show and refuses overlaps."
+          body="Pick a film, a screen, the days and times and a price per tier. Frontrow creates every show and refuses overlaps."
           href="/owner/shows/new"
           cta="Schedule shows"
         />

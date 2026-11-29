@@ -7,7 +7,7 @@ const COPY: Record<Door, { title: string; lede: string; points: string[]; card: 
   customer: {
     title: "Pick your seat, live",
     lede: "Sign in with your email to pay for held seats and keep your M-tickets in one place.",
-    points: ["A 6-digit code by email — no password", "Seats stay held while you sign in", "One QR per seat, scanned at the door"],
+    points: ["A 6-digit code by email, no password", "Seats stay held while you sign in", "One QR per seat, scanned at the door"],
     card: "Sign in",
     demo: "customer",
   },

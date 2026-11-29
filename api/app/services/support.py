@@ -183,9 +183,13 @@ async def refund(
         order.refund_id is not None or order.refund_reason != order_svc.SUPPORT
     ):
         raise ApiError("conflict", "This booking is already refunded", status=409)
-    order = await order_svc.refund_order(db, gateway, order.id, order_svc.SUPPORT)
-    # On record with the email; a gateway that's down leaves "refund in progress", not an error.
-    db.add(StaffAction(staff_id=staff.id, action="refund", order_id=order.id, note=reason))
+    order, did = await order_svc.refund_order(db, gateway, order.id, order_svc.SUPPORT)
+    if not did and order.refund_reason != order_svc.SUPPORT:
+        # A cancel refunded it while this waited on the lock: its own email covers it.
+        raise ApiError("conflict", "This booking is already refunded", status=409)
+    if did:  # one audit line per refund, however many staff pressed the button at once
+        # On record with the email; a gateway that's down leaves "refund in progress".
+        db.add(StaffAction(staff_id=staff.id, action="refund", order_id=order.id, note=reason))
     await holds.announce(redis, order.show_id, "s")  # the seats are free again on open maps
     show, _ = await order_svc.show_out(db, order.show_id)
     when = _when(show.starts_at)

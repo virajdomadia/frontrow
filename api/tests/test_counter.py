@@ -11,9 +11,10 @@ from fastapi import FastAPI
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from app.models import BlockedSeat, Business, BusinessMember, Order, Ticket, User
-from app.models.enums import OrderChannel, OrderStatus
+from app.models import BlockedSeat, Business, BusinessMember, Order, Show, Ticket, User
+from app.models.enums import OrderChannel, OrderStatus, ShowStatus
 from app.seed import seed
+from app.services import boxoffice
 from app.services import orders as order_svc
 from app.services.payments import DemoGateway
 from tests.helpers import code_sign_in, demo, orbit_owner, signed_in, tab
@@ -241,3 +242,38 @@ async def test_another_cashier_can_replay_a_sale(
         again = await second.post(url, json=sale([seat], key))
         assert again.status_code == 201
         assert again.json()["order"]["id"] == sold.json()["order"]["id"]
+
+
+async def test_a_show_cancelled_while_waiting_for_the_lock_sells_and_blocks_nothing(
+    db_engine: AsyncEngine, db: AsyncSession, db_app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The owner cancels on one device as the cashier presses Sell on another: the cancel
+    commits while the sale waits on the show lock. Under the lock the sale sees it: 410."""
+    await seed(db_engine, now=datetime.now(UTC))
+    found = await orbit_show(db)
+    real_lock = boxoffice.show_lock
+
+    async def cancel_then_lock(session: AsyncSession, show_id: uuid.UUID) -> None:
+        async with async_sessionmaker(db_engine)() as other:
+            await other.execute(
+                update(Show).where(Show.id == show_id).values(status=ShowStatus.CANCELLED)
+            )
+            await other.commit()
+        await real_lock(session, show_id)
+
+    monkeypatch.setattr(boxoffice, "show_lock", cancel_then_lock)
+    base = f"/owner/shows/{found.show.id}"
+    async with tab(db_app) as owner:
+        await orbit_owner(db_app, owner, db)
+        sold = await owner.post(f"{base}/counter-orders", json=sale(found.all_free[:1]))
+        assert sold.status_code == 410, sold.text
+        await db.execute(  # open again, for the block's turn
+            update(Show).where(Show.id == found.show.id).values(status=ShowStatus.SCHEDULED)
+        )
+        await db.commit()
+        blocked = await owner.post(
+            f"{base}/blocks", json={"seat_ids": found.all_free[1:2], "reason": "broken"}
+        )
+        assert blocked.status_code == 410, blocked.text
+    assert await tickets_for(db, found.show.id, found.all_free[0]) == 0
+    assert await db.scalar(select(func.count()).select_from(BlockedSeat)) == 0

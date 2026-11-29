@@ -214,7 +214,7 @@ export function ScreenForm({ cinemaId, cinemaName, suggestedName }: { cinemaId: 
                   className={field.input}
                 />
                 <span className={field.hint}>
-                  {k.min}–{k.max}
+                  {k.min}-{k.max}
                   {k.hint ? ` · ${k.hint}` : ""}
                 </span>
               </label>
@@ -282,7 +282,7 @@ export function ScreenForm({ cinemaId, cinemaName, suggestedName }: { cinemaId: 
             </div>
           </fieldset>
         ) : (
-          <p className={field.hint}>Tiers: Front stalls, Rear stalls and Balcony — you price each one per show.</p>
+          <p className={field.hint}>Tiers: Front stalls, Rear stalls and Balcony; you price each one per show.</p>
         )}
 
         <FormError message={error} />

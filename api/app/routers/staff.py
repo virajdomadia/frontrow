@@ -7,10 +7,11 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from redis.asyncio import Redis
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
+from app.errors import ApiError
 from app.models import EmailOutbox
 from app.redis import optional_redis
 from app.schemas.staff import (
@@ -26,9 +27,10 @@ from app.schemas.staff import (
     StaffFilm,
     StaffFilmRequest,
 )
+from app.services import outbox, support
 from app.services import staff as svc
-from app.services import support
 from app.services.auth import (
+    DEMO_DOMAIN,
     Auth,
     initials,
     is_demo,
@@ -40,6 +42,7 @@ from app.services.auth import (
 from app.services.mail import mailer_for
 from app.services.marketplace import marketplace
 from app.services.payments import gateway_for
+from app.services.schedules import BOOKER_DOMAIN
 
 router = APIRouter(prefix="/staff", tags=["frontrow staff"])
 
@@ -139,10 +142,18 @@ async def decide_business(
 @router.get("/outbox", response_model=list[OutboxItem])
 async def email_outbox(response: Response, db: Db, staff: Reader) -> list[OutboxItem]:
     """The latest 100 customer emails with their send status: the preview of what customers
-    get while SMTP is off. Demo staff see addresses masked."""
+    get while SMTP is off. Demo staff see only demo and seeded accounts' emails, masked (the
+    same wall as Support)."""
     _now(response)
-    rows = await db.scalars(select(EmailOutbox).order_by(EmailOutbox.created_at.desc()).limit(100))
+    stmt = select(EmailOutbox).order_by(EmailOutbox.created_at.desc()).limit(100)
     demo = is_demo(staff.user)
+    if demo:
+        stmt = stmt.where(
+            or_(
+                EmailOutbox.to_email.like(f"%{DEMO_DOMAIN}"),
+                EmailOutbox.to_email.like(f"%{BOOKER_DOMAIN}"),
+            )
+        )
     return [
         OutboxItem(
             id=r.id,
@@ -156,8 +167,24 @@ async def email_outbox(response: Response, db: Db, staff: Reader) -> list[Outbox
             created_at=r.created_at,
             sent_at=r.sent_at,
         )
-        for r in rows
+        for r in await db.scalars(stmt)
     ]
+
+
+@router.post("/outbox/retry", response_model=list[OutboxItem])
+async def retry_emails(
+    request: Request, response: Response, db: Db, staff: Writer
+) -> list[OutboxItem]:
+    """Send again the emails that didn't go out (`not_sent` while SMTP was off, `failed`), 25 a
+    call; returns the outbox. 503 `email_unavailable` while SMTP is still off."""
+    mailer = mailer_for(request.app)
+    if mailer is None:
+        raise ApiError(
+            "email_unavailable", "Email is still switched off on this site. Set up SMTP first.",
+            status=503,
+        )  # fmt: skip
+    await outbox.retry(db, mailer, now=_now(response))
+    return await email_outbox(response, db, staff)
 
 
 # --- L7: customer support (every change audited in staff_actions) --------------------------------

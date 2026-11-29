@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import { SiteHeader } from "@/components/site/SiteHeader";
+import { StaffHeader } from "@/components/staff/StaffHeader";
 import { staffCounts, staffMe } from "@/components/staff/session";
 import { DemoNotice } from "@/components/staff/ui";
 import { buttonVariants } from "@/components/ui/button";
@@ -40,7 +42,9 @@ export default async function StaffConsoleLayout({ children }: { children: React
   ];
   return (
     <>
-      <SiteHeader nav={nav} badge="Staff" wide />
+      <Suspense fallback={<SiteHeader nav={nav} badge="Staff" wide />}>
+        <StaffHeader nav={nav} />
+      </Suspense>
       <main id="main" className="mx-auto w-[min(1280px,100%-32px)] lg:w-[min(1280px,100%-64px)] py-8">
         {me.is_demo && <DemoNotice />}
         {children}

@@ -110,11 +110,30 @@ async def today(db: AsyncSession, business: Business, now: datetime, *, demo: bo
         )
         for o, u, s, f, sc, n in rows
     ]
+    # The marketplace's "today" (booked since IST midnight), so owner and staff numbers agree.
+    booked_tickets, booked_paise = (
+        await db.execute(
+            select(func.count(), func.coalesce(func.sum(OrderSeat.price_paise), 0))
+            .select_from(OrderSeat)
+            .join(Order, Order.id == OrderSeat.order_id)
+            .join(Show, Show.id == Order.show_id)
+            .join(Screen, Screen.id == Show.screen_id)
+            .join(Cinema, Cinema.id == Screen.cinema_id)
+            .where(
+                Cinema.business_id == business.id,
+                Order.status == OrderStatus.PAID,
+                Order.paid_at >= lo,
+                Order.paid_at < lo + timedelta(days=1),
+            )
+        )
+    ).one()
     return OwnerToday(
         date=day.date,
         shows=day.shows,
         tickets=sum(s.sold for s in day.shows),
         revenue_paise=sum(s.revenue_paise for s in day.shows),
+        booked_tickets=booked_tickets,
+        booked_paise=booked_paise,
         recent=recent,
     )
 
@@ -135,8 +154,8 @@ async def block(
     show, _ = await own_show_row(db, business, show_id)
     _open(show, now)
     ids = await check_seats(db, show, seat_ids)
-    await _not_busy(db, redis, show, ids, holder=holder, now=now)
     await show_lock(db, show.id)
+    await _still_open(db, redis, show, ids, holder=holder, now=now)
     sold, _ = await taken_seats(db, show.id)
     gone = set(sold) & set(ids)
     if gone:
@@ -151,6 +170,22 @@ async def block(
     await db.commit()
     await holds.announce(redis, show.id, "s")
     return ids
+
+
+async def _still_open(
+    db: AsyncSession,
+    redis: Redis | None,
+    show: Show,
+    ids: list[str],
+    *,
+    holder: str | None,
+    now: datetime,
+) -> None:
+    """Under the show lock, check again what may have changed while waiting for it: a cancel
+    that committed meanwhile (410), and a customer's hold or checkout (409)."""
+    await db.refresh(show)
+    _open(show, now)
+    await _not_busy(db, redis, show, ids, holder=holder, now=now)
 
 
 async def _not_busy(
@@ -251,11 +286,11 @@ async def counter_sale(
     if (found := await same_sale()) is not None:
         return found  # a replay works even once the show has started
     _open(show, now)
-    await _not_busy(db, redis, show, ids, holder=holder, now=now)
     await show_lock(db, show.id)
     if (found := await same_sale()) is not None:  # a double tap that waited on the lock
         await db.commit()
         return found
+    await _still_open(db, redis, show, ids, holder=holder, now=now)
     sold, blocked = await taken_seats(db, show.id)
     gone = (set(sold) | set(blocked)) & set(ids)
     if gone:
@@ -357,17 +392,7 @@ async def cancel_show(
         show.cancel_reason = reason
         await db.commit()
         await holds.announce(redis, show.id, "x")  # open seat maps close
-    film = await db.get(Film, show.film_id)
-    cinema = await db.scalar(
-        select(Cinema)
-        .join(Screen, Screen.cinema_id == Cinema.id)
-        .where(Screen.id == show.screen_id)
-    )
-    assert film is not None and cinema is not None
-    # Read now: a refund refused below rolls the session back, which expires these objects.
-    sid, title, place = show.id, film.title, cinema.name
-    why = show.cancel_reason or reason
-    when = show.starts_at.astimezone(IST).strftime("%a %d %b, %I:%M %p")
+    sid = show.id  # read now: a refund refused below rolls the session back
     # Paid orders first, then refunds the gateway hasn't confirmed. An order with a ticket
     # already scanned in is left for the owner (reported as `admitted`), never retried forever.
     todo = list(
@@ -392,15 +417,34 @@ async def cancel_show(
         except ApiError as e:
             if e.code != "already_admitted":  # a scan landed meanwhile: leave it to the owner
                 raise
-    # Every online buyer refunded for this cancellation gets one email: this pass also covers a
-    # call that died after a refund, and payments `confirm` refunded after the cancel. The
-    # unique index keeps overlapping calls to one email per order.
+    await mail_cancelled(db, mailer, sid, web_url=web_url, now=now)
+    return await cancel_state(db, sid)
+
+
+async def mail_cancelled(
+    db: AsyncSession, mailer: Mailer | None, show_id: uuid.UUID, *, web_url: str, now: datetime
+) -> None:
+    """Every online buyer refunded because this show was cancelled gets one email: refunded by
+    the cancel itself, by a cancel call that died after a refund, or by a payment that landed
+    after the cancel (`orders.confirm`/`take_payment` call this too). The unique index keeps
+    overlapping calls to one email per order."""
+    show = await db.get(Show, show_id)
+    assert show is not None
+    film = await db.get(Film, show.film_id)
+    cinema = await db.scalar(
+        select(Cinema)
+        .join(Screen, Screen.cinema_id == Cinema.id)
+        .where(Screen.id == show.screen_id)
+    )
+    assert film is not None and cinema is not None
+    title, place, why = film.title, cinema.name, show.cancel_reason or "not given"
+    when = show.starts_at.astimezone(IST).strftime("%a %d %b, %I:%M %p")
     unmailed = (
         await db.execute(
             select(Order, User)
             .join(User, User.id == Order.user_id)
             .where(
-                Order.show_id == sid,
+                Order.show_id == show_id,
                 Order.status == OrderStatus.REFUNDED,
                 Order.refund_reason == order_svc.SHOW_CANCELLED,
                 Order.channel == OrderChannel.ONLINE,  # counter buyers: cash at the box office
@@ -411,14 +455,19 @@ async def cancel_show(
         )
     ).tuples()
     for order, buyer in unmailed:
+        money = (
+            "Your payment was never taken: your bank releases the hold in a few working days."
+            if order.refund_id == order_svc.VOIDED
+            else f"We've refunded {rupees(order.total_paise)} in full to the way you paid. "
+            "It reaches your account in 5 to 7 working days."
+        )
         await outbox.queue_once(
             db, to=buyer.email, kind="show_cancelled", order_id=order.id,
             subject=f"Cancelled: {title}, {when}",
             text=(
                 f"{place} has cancelled {title} on {when}.\n\n"
                 f"Their reason: {why}\n\n"
-                f"We've refunded {rupees(order.total_paise)} in full to the way you paid. "
-                "It reaches your account in 5 to 7 working days.\n\n"
+                f"{money}\n\n"
                 f"Your order: {web_url.rstrip('/')}/checkout/{order.id}"
             ),
         )  # fmt: skip
@@ -427,11 +476,10 @@ async def cancel_show(
         await db.scalars(
             select(EmailOutbox.id)
             .join(Order, Order.id == EmailOutbox.order_id)
-            .where(Order.show_id == sid, EmailOutbox.kind == "show_cancelled")
+            .where(Order.show_id == show_id, EmailOutbox.kind == "show_cancelled")
         )
     )
     await outbox.deliver(db, mailer, mails, now=now)
-    return await cancel_state(db, sid)
 
 
 async def cancel_state(db: AsyncSession, show_id: uuid.UUID) -> CancelResult:

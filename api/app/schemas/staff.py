@@ -202,7 +202,9 @@ class Marketplace(ApiModel):
     since: datetime = Field(description="Today: IST midnight. Week / month: the last 7 / 30 days.")
     orders: int
     tickets: int
-    sales_paise: int = Field(description="What customers paid: tickets + Frontrow's fee.")
+    sales_paise: int = Field(
+        description="Ticket sales before Frontrow's fee, as on the owner's Today board."
+    )
     fee_paise: int = Field(description="Frontrow's convenience fees (counter sales carry none).")
     counter_paise: int = Field(description="Of the sales, cash taken at box offices.")
     films: list[Ranked] = Field(description="Busiest five by tickets sold.")

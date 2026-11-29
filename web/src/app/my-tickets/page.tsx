@@ -39,7 +39,7 @@ export default async function MyTicketsPage() {
             </ul>
           ) : (
             <div className="grid justify-items-start gap-3 rounded-card bg-plum-2 px-5 py-6">
-              <p className="text-muted-foreground">No upcoming shows yet. Pick a seat — it&apos;s held for you for ten minutes.</p>
+              <p className="text-muted-foreground">No upcoming shows yet. Pick a seat: it&apos;s held for you for ten minutes.</p>
               <Link href="/movies" className={buttonVariants({ size: "sm" })}>
                 Find a movie
               </Link>

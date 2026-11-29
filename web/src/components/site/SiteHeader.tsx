@@ -63,13 +63,13 @@ export function SiteHeader({
         </div>
       </nav>
       {nav.length > 0 && (
-        <nav aria-label="Sections" className="mx-auto flex w-[min(1240px,100%-32px)] gap-5 overflow-x-auto pb-2.5 text-sm font-medium md:hidden">
+        <nav aria-label="Sections" className="mx-auto flex w-[min(1240px,100%-32px)] flex-wrap gap-x-5 gap-y-1.5 pb-2.5 text-sm font-medium md:hidden">
           {nav.map((l) => (
             <Link
               key={l.key}
               href={l.href}
               aria-current={active === l.key ? "page" : undefined}
-              className="shrink-0 text-oxblood-ink/80 no-underline aria-[current=page]:font-semibold aria-[current=page]:text-white"
+              className="shrink-0 py-0.5 text-oxblood-ink/80 no-underline aria-[current=page]:font-semibold aria-[current=page]:text-white aria-[current=page]:underline aria-[current=page]:decoration-2 aria-[current=page]:underline-offset-4"
             >
               {l.label}
             </Link>
