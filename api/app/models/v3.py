@@ -1,9 +1,21 @@
-"""v3 (06 §A): reviews after scan-in (A1, A6) and the waitlist for sold-out shows (A2)."""
+"""v3 (06 §A): reviews after scan-in (A1, A6), the waitlist for sold-out shows (A2) and the
+payout ledger (A4)."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, Text, text
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -71,3 +83,24 @@ class WaitlistEntry(UuidMixin, CreatedMixin, Base):
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="waiting")
     offered_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     offered_seats: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+
+
+class Payout(UuidMixin, CreatedMixin, Base):
+    """A closed week's statement for one business, frozen when Frontrow staff marked it paid
+    (A4). Ledger only: no money moves. `owed = sales − fee`, to the paisa."""
+
+    __tablename__ = "payouts"
+    __table_args__ = (
+        UniqueConstraint("business_id", "week_start"),
+        CheckConstraint("owed_paise = sales_paise - fee_paise", name="owed"),
+    )
+
+    business_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("businesses.id", ondelete="CASCADE"), nullable=False
+    )
+    week_start: Mapped[date] = mapped_column(Date, nullable=False)  # a Monday, IST
+    sales_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    fee_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    owed_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    paid_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    paid_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

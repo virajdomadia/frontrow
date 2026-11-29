@@ -1,6 +1,7 @@
 """Three weeks of the past for the demo marketplace (v3): shows that already played at every
 verified seeded cinema, sold the way a hall fills (good seats first), mostly scanned in at the
-door, and the fictional bookers' reviews of what they watched. The owner's reports, payouts
+door, the fictional bookers' reviews of what they watched, and a payout ledger with every closed
+week but the last marked paid. The owner's reports, payouts
 and seat heatmap, the staff's payout ledger and the movie pages' ratings read from them.
 
 Made once per schedule (a schedule with past shows is skipped), so re-running the seed adds
@@ -12,9 +13,10 @@ from __future__ import annotations
 import hashlib
 import random
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 
 from sqlalchemy import func, insert, literal, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
@@ -22,6 +24,7 @@ from app.models import (
     Cinema,
     Film,
     Order,
+    Payout,
     Review,
     Screen,
     Show,
@@ -109,7 +112,38 @@ async def history(db: AsyncSession, *, now: datetime) -> dict[str, int]:
         await db.commit()
     reviews = await _reviews(db, now)
     await db.commit()
-    return {"past_shows": made, "reviews": reviews}
+    return {"past_shows": made, "reviews": reviews, "payouts": await ledger(db, now)}
+
+
+async def ledger(db: AsyncSession, now: datetime) -> int:
+    """Staff have paid every closed week but the last one, so the ledger shows both paid
+    weeks and one still due. Only weeks not in the ledger yet are added."""
+    from app.services.money import WEEKS, _weeks, monday
+
+    last = monday(ist_today(now)) - timedelta(weeks=1)
+    first = last - timedelta(weeks=WEEKS - 2)
+    rows = [
+        {
+            "id": uuid.uuid4(),
+            "business_id": business,
+            "week_start": week,
+            "sales_paise": sales,
+            "fee_paise": fee,
+            "owed_paise": sales - fee,
+            "paid_at": at_ist(week + timedelta(days=9), time(11, 30)),
+        }  # fmt: skip
+        for (business, week), (_, _, sales, fee, _) in (
+            await _weeks(db, None, first, last - timedelta(weeks=1))
+        ).items()
+        if sales > fee
+    ]
+    if not rows:
+        return 0
+    made = await db.execute(
+        pg_insert(Payout).values(rows).on_conflict_do_nothing().returning(Payout.id)
+    )
+    await db.commit()
+    return len(made.all())
 
 
 async def _past_show(

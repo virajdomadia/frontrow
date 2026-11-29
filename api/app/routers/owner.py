@@ -42,8 +42,9 @@ from app.schemas.owner import (
     SeatsIn,
 )
 from app.schemas.shows import SeatState
+from app.schemas.v3 import Heatmap, OwnerWeek, SalesReport
 from app.services import auth as auth_svc
-from app.services import boxoffice, holds, waitlist
+from app.services import boxoffice, holds, money, waitlist
 from app.services import orders as order_svc
 from app.services import owner as svc
 from app.services import shows as seat_svc
@@ -368,3 +369,52 @@ async def cancel_show(
         db, redis, gateway_for(request.app), mailer_for(request.app), owner.business, show_id,
         body.reason, web_url=request.app.state.settings.web_url, now=_now(response),
     )  # fmt: skip
+
+
+# --- v3: sales reports, payouts, seat heatmap -----------------------------------------------------
+
+
+@router.get(
+    "/reports",
+    response_model=SalesReport,
+    responses={200: {"content": {"text/csv": {}}}},
+)
+async def reports(
+    response: Response,
+    db: Db,
+    owner: Own,
+    by: Annotated[str, Query(pattern="^(film|show|day)$")] = "day",
+    start: Annotated[
+        date | None, Query(alias="from", description="IST day; default a week ago")
+    ] = None,  # noqa: B008
+    end: Annotated[date | None, Query(alias="to", description="IST day; default today")] = None,  # noqa: B008
+    format: Annotated[str, Query(pattern="^(json|csv)$")] = "json",
+) -> Any:
+    """Paid sales by film, show or day (ticket sales before Frontrow's fee; online + counter),
+    up to 92 days. Totals are the rows' sums."""
+    data = await money.report(db, owner.business, start=start, end=end, by=by, now=_now(response))
+    if format == "csv":
+        name = f"frontrow-sales-by-{by}-{data.start}-to-{data.end}.csv"
+        return PlainTextResponse(
+            money.report_csv(data),
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="{name}"',
+                "Cache-Control": "no-store",
+            },
+        )
+    return data
+
+
+@router.get("/payouts", response_model=list[OwnerWeek])
+async def payouts(response: Response, db: Db, owner: Own) -> list[OwnerWeek]:
+    """The weekly statement: collected online − Frontrow's fee = owed, the last six weeks."""
+    return await money.owner_payouts(db, owner.business, _now(response))
+
+
+@router.get("/screens/{screen_id}/heatmap", response_model=Heatmap)
+async def heatmap(screen_id: str, response: Response, db: Db, owner: Own) -> Heatmap:
+    """Which seats sell first on this screen, over the last 30 days of shows."""
+    now = _now(response)
+    screen = await svc.own_screen(db, owner.business, screen_id)
+    return await money.heatmap(db, screen, now)

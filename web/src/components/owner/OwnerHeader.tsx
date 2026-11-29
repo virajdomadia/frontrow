@@ -9,6 +9,8 @@ const NAV = [
   { key: "cinemas", href: "/owner/cinemas", label: "Cinemas" },
   { key: "films", href: "/owner/films", label: "Films" },
   { key: "shows", href: "/owner/shows", label: "Shows" },
+  { key: "reports", href: "/owner/reports", label: "Reports" },
+  { key: "payouts", href: "/owner/payouts", label: "Payouts" },
 ];
 
 /** The oxblood header with the console's sections; the active one follows the path. */
@@ -23,6 +25,10 @@ export function OwnerHeader({ business }: { business: string }) {
         ? "cinemas"
         : path.startsWith("/owner/films")
           ? "films"
-          : "shows";
+          : path.startsWith("/owner/reports")
+            ? "reports"
+            : path.startsWith("/owner/payouts")
+              ? "payouts"
+              : "shows";
   return <SiteHeader nav={NAV} active={active} badge={business} wide />;
 }

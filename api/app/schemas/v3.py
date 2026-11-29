@@ -1,6 +1,6 @@
 """v3 contract: reviews (A1, A6) and the waitlist (A2)."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
@@ -44,3 +44,82 @@ class Claimed(ApiModel):
     show_id: UUID
     seat_ids: list[str]
     expires_at: datetime
+
+
+# --- v3 L2: the owner's money side ----------------------------------------------------------------
+
+ReportBy = Literal["film", "show", "day"]
+
+
+class ReportRow(ApiModel):
+    key: str
+    label: str
+    orders: int
+    tickets: int
+    sales_paise: int = Field(description="Ticket sales before Frontrow's fee, online + counter.")
+    fee_paise: int = Field(description="Frontrow's fee on the online orders.")
+    counter_paise: int = Field(description="The part of sales paid in cash at the counter.")
+    sort: str = Field(description="Order key (ISO day or start time; title for films).")
+
+
+class SalesReport(ApiModel):
+    by: ReportBy
+    start: date
+    end: date
+    rows: list[ReportRow]
+    orders: int
+    tickets: int
+    sales_paise: int
+    fee_paise: int
+    counter_paise: int
+
+
+class OwnerWeek(ApiModel):
+    week_start: date
+    week_end: date
+    orders: int
+    tickets: int
+    sales_paise: int = Field(description="Collected online by Frontrow (incl. its fee).")
+    fee_paise: int
+    owed_paise: int = Field(description="sales − fee, to the paisa.")
+    counter_paise: int = Field(description="Cash taken at the counter: already the cinema's.")
+    status: Literal["in_progress", "due", "paid"]
+    paid_at: datetime | None
+
+
+class StaffPayoutRow(ApiModel):
+    business_id: UUID
+    business: str
+    suspended: bool
+    week_start: date
+    week_end: date
+    tickets: int
+    sales_paise: int
+    fee_paise: int
+    owed_paise: int
+    paid_at: datetime | None
+
+
+class StaffPayouts(ApiModel):
+    rows: list[StaffPayoutRow]
+    due_paise: int
+    due_weeks: int
+    as_of: datetime
+
+
+class MarkPaid(ApiModel):
+    business_id: UUID
+    week_start: date
+
+
+class HeatSeat(ApiModel):
+    seat_id: str
+    sold: int = Field(description="Shows this seat sold at.")
+    heat: float = Field(description="0–1: 1 = sold first at every show.")
+
+
+class Heatmap(ApiModel):
+    screen_id: UUID
+    days: int
+    shows: int = Field(description="Shows that played on the screen in the window.")
+    seats: list[HeatSeat] = Field(description="Seats that sold at least once.")

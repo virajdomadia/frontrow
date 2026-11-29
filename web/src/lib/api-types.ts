@@ -541,6 +541,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/owner/payouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Payouts
+         * @description The weekly statement: collected online − Frontrow's fee = owed, the last six weeks.
+         */
+        get: operations["payouts_owner_payouts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/owner/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reports
+         * @description Paid sales by film, show or day (ticket sales before Frontrow's fee; online + counter),
+         *     up to 92 days. Totals are the rows' sums.
+         */
+        get: operations["reports_owner_reports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/owner/screens/preview": {
         parameters: {
             query?: never;
@@ -570,6 +611,26 @@ export interface paths {
         };
         /** Screen */
         get: operations["screen_owner_screens__screen_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/owner/screens/{screen_id}/heatmap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Heatmap
+         * @description Which seats sell first on this screen, over the last 30 days of shows.
+         */
+        get: operations["heatmap_owner_screens__screen_id__heatmap_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1132,6 +1193,31 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/staff/payouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Payouts
+         * @description What each cinema business is owed per closed week (online sales minus Frontrow's fee),
+         *     and what was marked paid. Ledger only. Business totals, no personal data.
+         */
+        get: operations["payouts_staff_payouts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Mark Paid
+         * @description Mark a business's closed week paid: its statement is frozen, once, and audited.
+         */
+        patch: operations["mark_paid_staff_payouts_patch"];
         trace?: never;
     };
     "/tickets/{order_id}": {
@@ -1890,6 +1976,41 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** HeatSeat */
+        HeatSeat: {
+            /**
+             * Heat
+             * @description 0–1: 1 = sold first at every show.
+             */
+            heat: number;
+            /** Seat Id */
+            seat_id: string;
+            /**
+             * Sold
+             * @description Shows this seat sold at.
+             */
+            sold: number;
+        };
+        /** Heatmap */
+        Heatmap: {
+            /** Days */
+            days: number;
+            /**
+             * Screen Id
+             * Format: uuid
+             */
+            screen_id: string;
+            /**
+             * Seats
+             * @description Seats that sold at least once.
+             */
+            seats: components["schemas"]["HeatSeat"][];
+            /**
+             * Shows
+             * @description Shows that played on the screen in the window.
+             */
+            shows: number;
+        };
         /** HeldSeat */
         HeldSeat: {
             /**
@@ -2004,6 +2125,19 @@ export interface components {
             key: string;
             /** Label */
             label: string;
+        };
+        /** MarkPaid */
+        MarkPaid: {
+            /**
+             * Business Id
+             * Format: uuid
+             */
+            business_id: string;
+            /**
+             * Week Start
+             * Format: date
+             */
+            week_start: string;
         };
         /**
          * Marketplace
@@ -2544,6 +2678,47 @@ export interface components {
              */
             tickets: number;
         };
+        /** OwnerWeek */
+        OwnerWeek: {
+            /**
+             * Counter Paise
+             * @description Cash taken at the counter: already the cinema's.
+             */
+            counter_paise: number;
+            /** Fee Paise */
+            fee_paise: number;
+            /** Orders */
+            orders: number;
+            /**
+             * Owed Paise
+             * @description sales − fee, to the paisa.
+             */
+            owed_paise: number;
+            /** Paid At */
+            paid_at: string | null;
+            /**
+             * Sales Paise
+             * @description Collected online by Frontrow (incl. its fee).
+             */
+            sales_paise: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "in_progress" | "due" | "paid";
+            /** Tickets */
+            tickets: number;
+            /**
+             * Week End
+             * Format: date
+             */
+            week_end: string;
+            /**
+             * Week Start
+             * Format: date
+             */
+            week_start: string;
+        };
         /** Person */
         Person: {
             /** Email */
@@ -2642,6 +2817,37 @@ export interface components {
             /** Phone */
             phone: string;
         };
+        /** ReportRow */
+        ReportRow: {
+            /**
+             * Counter Paise
+             * @description The part of sales paid in cash at the counter.
+             */
+            counter_paise: number;
+            /**
+             * Fee Paise
+             * @description Frontrow's fee on the online orders.
+             */
+            fee_paise: number;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Orders */
+            orders: number;
+            /**
+             * Sales Paise
+             * @description Ticket sales before Frontrow's fee, online + counter.
+             */
+            sales_paise: number;
+            /**
+             * Sort
+             * @description Order key (ISO day or start time; title for films).
+             */
+            sort: string;
+            /** Tickets */
+            tickets: number;
+        };
         /** RequestDecision */
         RequestDecision: {
             /**
@@ -2688,6 +2894,36 @@ export interface components {
             id: string;
             /** Rating */
             rating: number;
+        };
+        /** SalesReport */
+        SalesReport: {
+            /**
+             * By
+             * @enum {string}
+             */
+            by: "film" | "show" | "day";
+            /** Counter Paise */
+            counter_paise: number;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** Fee Paise */
+            fee_paise: number;
+            /** Orders */
+            orders: number;
+            /** Rows */
+            rows: components["schemas"]["ReportRow"][];
+            /** Sales Paise */
+            sales_paise: number;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /** Tickets */
+            tickets: number;
         };
         /** ScreenIn */
         ScreenIn: {
@@ -3166,6 +3402,52 @@ export interface components {
             status: "open" | "added" | "declined";
             /** Title */
             title: string;
+        };
+        /** StaffPayoutRow */
+        StaffPayoutRow: {
+            /** Business */
+            business: string;
+            /**
+             * Business Id
+             * Format: uuid
+             */
+            business_id: string;
+            /** Fee Paise */
+            fee_paise: number;
+            /** Owed Paise */
+            owed_paise: number;
+            /** Paid At */
+            paid_at: string | null;
+            /** Sales Paise */
+            sales_paise: number;
+            /** Suspended */
+            suspended: boolean;
+            /** Tickets */
+            tickets: number;
+            /**
+             * Week End
+             * Format: date
+             */
+            week_end: string;
+            /**
+             * Week Start
+             * Format: date
+             */
+            week_start: string;
+        };
+        /** StaffPayouts */
+        StaffPayouts: {
+            /**
+             * As Of
+             * Format: date-time
+             */
+            as_of: string;
+            /** Due Paise */
+            due_paise: number;
+            /** Due Weeks */
+            due_weeks: number;
+            /** Rows */
+            rows: components["schemas"]["StaffPayoutRow"][];
         };
         /** StaffSeat */
         StaffSeat: {
@@ -4507,6 +4789,72 @@ export interface operations {
             };
         };
     };
+    payouts_owner_payouts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerWeek"][];
+                };
+            };
+            /** @description Error envelope (06 §C) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    reports_owner_reports_get: {
+        parameters: {
+            query?: {
+                by?: string;
+                /** @description IST day; default a week ago */
+                from?: string | null;
+                /** @description IST day; default today */
+                to?: string | null;
+                format?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesReport"];
+                    "text/csv": unknown;
+                };
+            };
+            /** @description Error envelope (06 §C) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
     preview_screen_owner_screens_preview_post: {
         parameters: {
             query?: never;
@@ -4558,6 +4906,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OwnerScreenDetail"];
+                };
+            };
+            /** @description Error envelope (06 §C) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    heatmap_owner_screens__screen_id__heatmap_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                screen_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Heatmap"];
                 };
             };
             /** @description Error envelope (06 §C) */
@@ -5660,6 +6039,75 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["OutboxItem"][];
                 };
+            };
+            /** @description Error envelope (06 §C) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    payouts_staff_payouts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffPayouts"];
+                };
+            };
+            /** @description Error envelope (06 §C) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    mark_paid_staff_payouts_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkPaid"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffPayoutRow"];
+                };
+            };
+            /** @description `week_open`, `nothing_owed` or `already_paid` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error envelope (06 §C) */
             default: {
