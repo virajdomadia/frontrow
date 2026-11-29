@@ -123,6 +123,17 @@ Review moderation (payout settling sits in A4).
 |---|---|---|---|---|---|
 | A6 | **Staff: review moderation** | Remove abusive reviews with a reason. | — | 0.5 h | Removed review disappears from the movie page. |
 
+### v3 as built (2026-11-29)
+All six rows shipped as three stacked PRs: **L1** customer (A1 + A2) #36, **L2** owner money (A3–A5) #37, **L3** staff moderation (A6) + this note #38, each with a review-fix commit. Migrations: **0008** reviews + waitlist (L1), **0009** payouts (L2); no new env vars. Departures from the rows above, honestly:
+- **A1:** one review per customer per film (the data design said one per ticket). Only online tickets count (a counter sale's tickets are on the cashier's account). The movie page shows the share who liked it (4–5 stars) and the average. The shared demo customer's reviews are visible only to the demo and cleared after 15 minutes. The movie page is cached a minute, so a new or removed review takes up to that long to show.
+- **A2:** email is off in production, so the offer is **in the app first**: the seat map and My tickets show it with its countdown and Claim; the email goes through the L5 outbox (`not_sent` without SMTP). An offer is a real Redis hold under the holder `wl:{entry}`; claiming moves it to the customer's `fr_sid` (a `TRANSFER` script, all or none). No cron: offers are made on releases, staff refunds, unblocks, seat-map reads, hold attempts and the waitlist reads, so a hold that lapses with nobody looking waits for the next visitor. Strict queue order; seats in an order still being paid are never offered.
+- **A3:** sales are ticket sales before the fee (as on Today and the marketplace) by the IST day paid; up to 92 days.
+- **A4:** the statement is collected online − Frontrow's fee = owed (= ticket price), to the paisa; counter cash is shown beside it. Weeks are Monday–Sunday IST by when paid. A paid week's numbers are frozen; a later refund isn't clawed back (no adjustment rows yet).
+- **A5:** heat = how early a seat sells (its place in each show's order of sales by `paid_at`), averaged over the last 30 days' shows; on each screen's page as its own seat plan, not on the live map.
+- **A6:** removed reviews stay in the table with the reason, shown to their author; the removal is in the staff audit log. Demo staff see emails masked and can't remove.
+- **Also (Viraj, 29 Nov):** a suspended business can't sell at its counter (403 `business_suspended`); its sold tickets still scan.
+- **Seed:** three weeks of past shows (scanned in, ~7% counter walk-ins), the bookers' reviews and a payout ledger (all closed weeks but the last paid), made once; seeded sales of played shows are now kept 35 days (was 2); the demo customer is kept first in line for a sold-out show with an offer to claim at each sign-in.
+
 ---
 
 ## v4 — In your pocket · one app, three roles (≈ 20.5 h)

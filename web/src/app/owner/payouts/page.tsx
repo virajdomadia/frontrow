@@ -41,8 +41,7 @@ export default async function PayoutsPage() {
                 </span>
               </span>
               <span className="text-sm text-ink-2">
-                {w.tickets} tickets in {w.orders} online bookings{w.counter_paise ? `, plus ${rupeesExact(w.counter_paise)} cash at your counter` : ""}
-                {w.paid_at ? `. Marked paid ${when(w.paid_at)}` : ""}
+                {`${w.tickets} tickets in ${w.orders} online bookings${w.counter_paise ? `, plus ${rupeesExact(w.counter_paise)} cash at your counter` : ""}${w.paid_at ? `. Marked paid ${when(w.paid_at)}` : ""}`}
               </span>
             </div>
             <dl className="grid grid-cols-[auto_auto] gap-x-6 gap-y-0.5 text-sm tabular-nums">

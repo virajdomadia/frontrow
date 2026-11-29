@@ -20,6 +20,8 @@ export function StaffHeader({ nav }: { nav: NavItem[] }) {
           ? "marketplace"
           : path.startsWith("/staff/payouts")
             ? "payouts"
+            : path.startsWith("/staff/reviews")
+              ? "reviews"
           : path.startsWith("/staff/films")
             ? "films"
             : path.startsWith("/staff/outbox")

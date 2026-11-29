@@ -12,15 +12,15 @@ import re
 import uuid
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import ApiError
-from app.models import Film, Order, Review, Show, Ticket, User
+from app.models import Film, Order, Review, Show, StaffAction, Ticket, User
 from app.models.enums import OrderChannel
-from app.schemas.v3 import FilmReviews, MyReview, Rating, ReviewIn, ReviewOut
-from app.services.auth import DEMO_DOMAIN
+from app.schemas.v3 import FilmReviews, MyReview, Rating, ReviewIn, ReviewOut, StaffReview
+from app.services.auth import DEMO_DOMAIN, mask_email
 
 LATEST = 6
 
@@ -127,3 +127,68 @@ async def mine(db: AsyncSession, film_slug: str, user: User, order_id: uuid.UUID
         )
     scanned = await db.scalar(_admitted(film_id, user).where(Ticket.order_id == order_id).limit(1))  # type: ignore[arg-type]
     return MyReview(can_review=scanned is not None, mine=None)
+
+
+# --- A6: moderation -------------------------------------------------------------------------------
+
+STAFF_PAGE = 50
+
+
+def _staff_out(review: Review, user: User, film: Film, *, demo: bool) -> StaffReview:
+    return StaffReview(
+        id=review.id, film_title=film.title, film_slug=film.slug, rating=review.rating,
+        body=review.body, author=author(user.name) if demo else (user.name or "No name"),
+        email=mask_email(user.email) if demo else user.email, created_at=review.created_at,
+        removed_reason=review.removed_reason, removed_at=review.removed_at,
+    )  # fmt: skip
+
+
+async def staff_list(
+    db: AsyncSession, *, removed: bool, q: str | None, demo: bool
+) -> list[StaffReview]:
+    """The latest reviews (or the removed ones), newest first; `q` searches the words and film."""
+    query = (
+        select(Review, User, Film)
+        .join(User, User.id == Review.user_id)
+        .join(Film, Film.id == Review.film_id)
+        .where(Review.removed_at.is_not(None) if removed else Review.removed_at.is_(None))
+        .order_by(Review.created_at.desc(), Review.id)
+        .limit(STAFF_PAGE)
+    )
+    if q:
+        like = f"%{q.strip()}%"
+        query = query.where(or_(Review.body.ilike(like), Film.title.ilike(like)))
+    rows = await db.execute(query)
+    return [_staff_out(r, u, f, demo=demo) for r, u, f in rows.tuples()]
+
+
+def _review_id(raw: str) -> uuid.UUID:
+    try:
+        return uuid.UUID(raw)
+    except ValueError as e:
+        raise ApiError("not_found", "No such review") from e
+
+
+async def remove(
+    db: AsyncSession, staff: User, review_id: str, reason: str, now: datetime
+) -> StaffReview:
+    """Take a review off the movie page with a reason (kept, shown to its author). Once."""
+    review = await db.scalar(
+        select(Review)
+        .where(Review.id == _review_id(review_id))
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if review is None:
+        raise ApiError("not_found", "No such review")
+    if review.removed_at is not None:
+        await db.rollback()
+        raise ApiError("conflict", "This review was already removed", status=409)
+    review.removed_reason, review.removed_by, review.removed_at = reason, staff.id, now
+    db.add(
+        StaffAction(staff_id=staff.id, action="remove_review", note=f"Review {review.id}: {reason}")
+    )
+    await db.commit()
+    user, film = await db.get(User, review.user_id), await db.get(Film, review.film_id)
+    assert user is not None and film is not None
+    return _staff_out(review, user, film, demo=False)

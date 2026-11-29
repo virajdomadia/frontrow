@@ -38,6 +38,7 @@ export default async function StaffConsoleLayout({ children }: { children: React
     { key: "support", href: "/staff/bookings", label: "Support" },
     { key: "marketplace", href: "/staff/marketplace", label: "Marketplace" },
     { key: "payouts", href: "/staff/payouts", label: "Payouts" },
+    { key: "reviews", href: "/staff/reviews", label: "Reviews" },
     { key: "films", href: "/staff/films", label: `Film catalogue (${counts.films})` },
     { key: "outbox", href: "/staff/outbox", label: "Emails" },
   ];

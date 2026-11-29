@@ -32,7 +32,7 @@ from app.models import (
     ShowSchedule,
     Ticket,
 )
-from app.models.enums import BusinessStatus, ShowStatus
+from app.models.enums import BusinessStatus, OrderChannel, ShowStatus
 from app.services.schedules import (
     IST,
     at_ist,
@@ -44,6 +44,7 @@ from app.services.schedules import (
 
 DAYS = 21
 NO_SHOW = 0.08  # bought a ticket, never came: not scanned in, can't review
+COUNTER = 0.07  # walk-ins paying cash at the box office
 
 # Short, generic, our own words: nothing claimed about the real films' plots.
 WORDS = {
@@ -53,12 +54,19 @@ WORDS = {
         "The background score in Dolby Atmos is something else. Going again this weekend.",
         "Paisa vasool. The whole hall clapped at the end.",
         "Best film I've seen in a theatre this year.",
+        "Took the whole family, even my grandmother stayed awake for all of it.",
+        "Booked the recliners for my birthday. No regrets at all.",
+        "Watched it twice in one week. Second time was even better.",
     ],
     4: [
         "Really good, a little long in the second half but the ending makes up for it.",
         "Solid performances all round. The recliners helped with the runtime!",
         "Enjoyed it a lot. Would have been a 5 with a tighter edit.",
         "Great first half, songs are already on repeat.",
+        "Very well made. The interval point is the best part.",
+        "Good watch on a Friday night. The hall was packed.",
+        "Liked it, though the climax felt a bit rushed.",
+        "Strong cast, worth it for the big screen alone.",
     ],
     3: [
         "Good in parts. Worth a watch once, maybe not twice.",
@@ -184,6 +192,16 @@ async def _past_show(
     )  # fmt: skip
     # Scanned in at the door, a few minutes before the start, except the odd no-show order.
     orders = list(await db.scalars(select(Order.id).where(Order.show_id == show.id)))
+    walk_ins = [o for o in orders if rng.random() < COUNTER]
+    if walk_ins:  # bought at the box office: cash, no fee
+        await db.execute(
+            update(Order)
+            .where(Order.id.in_(walk_ins))
+            .values(
+                channel=OrderChannel.COUNTER, fee_paise=0, total_paise=Order.subtotal_paise,
+                payment_method="Cash at the counter",
+            )
+        )  # fmt: skip
     came = [o for o in orders if rng.random() > NO_SHOW]
     if came:
         await db.execute(
@@ -198,23 +216,29 @@ async def _past_show(
 
 
 async def _reviews(db: AsyncSession, now: datetime) -> int:
-    """About a third of the bookers who watched a film (scanned in) review it, once."""
+    """About a third of the bookers who watched a film (scanned in) review it, once, after one
+    of their visits."""
     seen = await db.execute(
         select(Show.film_id, Ticket.user_id, Ticket.id, Ticket.checked_in_at)
         .join(Show, Show.id == Ticket.show_id)
         .join(Order, Order.id == Ticket.order_id)
-        .where(Order.sid.like("hist-%"), Ticket.checked_in_at.is_not(None))
+        .where(
+            Order.sid.like("hist-%"),
+            Order.channel == OrderChannel.ONLINE,
+            Ticket.checked_in_at.is_not(None),
+        )
         .order_by(Ticket.checked_in_at, Ticket.id)
     )
-    first: dict[tuple[uuid.UUID, uuid.UUID], tuple[uuid.UUID, datetime]] = {}
+    first: dict[tuple[uuid.UUID, uuid.UUID], list[tuple[uuid.UUID, datetime]]] = {}
     for film_id, user_id, ticket_id, at in seen.tuples():
-        first.setdefault((film_id, user_id), (ticket_id, at or now))
+        first.setdefault((film_id, user_id), []).append((ticket_id, at or now))
     done = {(f, u) for f, u in (await db.execute(select(Review.film_id, Review.user_id))).tuples()}
     rows = []
-    for (film_id, user_id), (ticket_id, at) in sorted(first.items()):
+    for (film_id, user_id), watched in sorted(first.items()):
         if (film_id, user_id) in done:
             continue
         rng = random.Random(f"{film_id}{user_id}")
+        ticket_id, at = rng.choice(watched)  # any visit, so reviews spread over the weeks
         if rng.random() > 0.35:
             continue
         stars = rng.choices(STARS, WEIGHTS)[0]

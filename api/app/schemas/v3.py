@@ -125,3 +125,25 @@ class Heatmap(ApiModel):
     days: int
     shows: int = Field(description="Shows that played on the screen in the window.")
     seats: list[HeatSeat] = Field(description="Seats that sold at least once.")
+
+
+# --- v3 L3: review moderation ---------------------------------------------------------------------
+
+
+class StaffReview(ApiModel):
+    id: UUID
+    film_title: str
+    film_slug: str
+    rating: int
+    body: str | None
+    author: str
+    email: str = Field(description="Masked for the demo staff account.")
+    created_at: datetime
+    removed_reason: str | None
+    removed_at: datetime | None
+
+
+class RemoveReview(ApiModel):
+    reason: str = Field(
+        min_length=3, max_length=300, description="Why: kept with the review and in the audit log."
+    )
