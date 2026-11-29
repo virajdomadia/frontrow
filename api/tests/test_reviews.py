@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.models import Film
 from app.seed import seed
-from tests.helpers import orbit_owner, signed_in, tab
+from tests.helpers import code_sign_in, demo, orbit_owner, signed_in, tab
 from tests.test_boxoffice import orbit_show
 
 pytestmark = [pytest.mark.db, pytest.mark.redis]
@@ -95,3 +95,32 @@ async def test_seeded_past_has_ratings(
         ]
         assert any(r["rating"] and r["rating"]["count"] >= 3 for r in rated)
         assert all(1 <= r["rating"]["average"] <= 5 for r in rated if r["rating"])
+
+
+async def test_staff_remove_a_review_with_a_reason(
+    db_engine: AsyncEngine, db: AsyncSession, db_app: FastAPI
+) -> None:
+    """A6: a removed review disappears from the movie page; its author still sees why."""
+    await seed(db_engine, now=datetime.now(UTC), staff="mod@frontrow.example", past=True)
+    async with tab(db_app) as staff, tab(db_app) as demo_staff, tab(db_app) as visitor:
+        await code_sign_in(db_app, staff, "mod@frontrow.example", door="staff", name=None)
+        await demo(demo_staff, "staff")
+        live = (await staff.get("/staff/reviews")).json()
+        target = next(r for r in live if r["body"])
+        slug = target["film_slug"]
+        assert "@" in target["email"]
+        masked = (await demo_staff.get("/staff/reviews")).json()
+        assert all("•" in r["email"] or "*" in r["email"] for r in masked)
+        url = f"/staff/reviews/{target['id']}"
+        assert (await demo_staff.patch(url, json={"reason": "Abusive"})).status_code == 403
+        assert (await staff.patch(url, json={"reason": ""})).status_code == 422
+        before = (await visitor.get(f"/films/{slug}")).json()["reviews"]
+        done = await staff.patch(url, json={"reason": "Abusive language"})
+        assert done.status_code == 200, done.text
+        assert done.json()["removed_reason"] == "Abusive language"
+        assert (await staff.patch(url, json={"reason": "again"})).status_code == 409
+        after = (await visitor.get(f"/films/{slug}")).json()["reviews"]
+        assert target["id"] not in [r["id"] for r in after["reviews"]]
+        assert after["rating"]["count"] == before["rating"]["count"] - 1
+        removed = (await staff.get("/staff/reviews", params={"status": "removed"})).json()
+        assert [r["id"] for r in removed] == [target["id"]]

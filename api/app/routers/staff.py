@@ -27,8 +27,8 @@ from app.schemas.staff import (
     StaffFilm,
     StaffFilmRequest,
 )
-from app.schemas.v3 import MarkPaid, StaffPayoutRow, StaffPayouts
-from app.services import money, outbox, support, waitlist
+from app.schemas.v3 import MarkPaid, RemoveReview, StaffPayoutRow, StaffPayouts, StaffReview
+from app.services import money, outbox, reviews, support, waitlist
 from app.services import staff as svc
 from app.services.auth import (
     DEMO_DOMAIN,
@@ -267,3 +267,28 @@ async def payouts(response: Response, db: Db, staff: Reader) -> StaffPayouts:
 async def mark_paid(body: MarkPaid, response: Response, db: Db, staff: Writer) -> StaffPayoutRow:
     """Mark a business's closed week paid: its statement is frozen, once, and audited."""
     return await money.mark_paid(db, staff.user, body.business_id, body.week_start, _now(response))
+
+
+# --- v3 A6: review moderation ---------------------------------------------------------------------
+
+
+@router.get("/reviews", response_model=list[StaffReview])
+async def staff_reviews(
+    response: Response,
+    db: Db,
+    staff: Reader,
+    status: Literal["live", "removed"] = "live",
+    q: Annotated[str | None, Query(max_length=60)] = None,
+) -> list[StaffReview]:
+    """The latest reviews on movie pages (or the removed ones). Masked for the demo account."""
+    _now(response)
+    demo = is_demo(staff.user)
+    return await reviews.staff_list(db, removed=status == "removed", q=q, demo=demo)
+
+
+@router.patch("/reviews/{review_id}", response_model=StaffReview)
+async def remove_review(
+    review_id: str, body: RemoveReview, response: Response, db: Db, staff: Writer
+) -> StaffReview:
+    """Remove an abusive review from the movie page, with a reason (audited)."""
+    return await reviews.remove(db, staff.user, review_id, body.reason.strip(), _now(response))

@@ -1220,6 +1220,46 @@ export interface paths {
         patch: operations["mark_paid_staff_payouts_patch"];
         trace?: never;
     };
+    "/staff/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Staff Reviews
+         * @description The latest reviews on movie pages (or the removed ones). Masked for the demo account.
+         */
+        get: operations["staff_reviews_staff_reviews_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/staff/reviews/{review_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Remove Review
+         * @description Remove an abusive review from the movie page, with a reason (audited).
+         */
+        patch: operations["remove_review_staff_reviews__review_id__patch"];
+        trace?: never;
+    };
     "/tickets/{order_id}": {
         parameters: {
             query?: never;
@@ -2824,6 +2864,14 @@ export interface components {
             /** Phone */
             phone: string;
         };
+        /** RemoveReview */
+        RemoveReview: {
+            /**
+             * Reason
+             * @description Why: kept with the review and in the audit log.
+             */
+            reason: string;
+        };
         /** ReportRow */
         ReportRow: {
             /**
@@ -3455,6 +3503,38 @@ export interface components {
             due_weeks: number;
             /** Rows */
             rows: components["schemas"]["StaffPayoutRow"][];
+        };
+        /** StaffReview */
+        StaffReview: {
+            /** Author */
+            author: string;
+            /** Body */
+            body: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Email
+             * @description Masked for the demo staff account.
+             */
+            email: string;
+            /** Film Slug */
+            film_slug: string;
+            /** Film Title */
+            film_title: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Rating */
+            rating: number;
+            /** Removed At */
+            removed_at: string | null;
+            /** Removed Reason */
+            removed_reason: string | null;
         };
         /** StaffSeat */
         StaffSeat: {
@@ -6115,6 +6195,73 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error envelope (06 §C) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    staff_reviews_staff_reviews_get: {
+        parameters: {
+            query?: {
+                status?: "live" | "removed";
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffReview"][];
+                };
+            };
+            /** @description Error envelope (06 §C) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_review_staff_reviews__review_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveReview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffReview"];
+                };
             };
             /** @description Error envelope (06 §C) */
             default: {

@@ -3434,6 +3434,22 @@
         "title": "RegisterBusiness",
         "type": "object"
       },
+      "RemoveReview": {
+        "properties": {
+          "reason": {
+            "description": "Why: kept with the review and in the audit log.",
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "RemoveReview",
+        "type": "object"
+      },
       "ReportRow": {
         "properties": {
           "counter_paise": {
@@ -4937,6 +4953,89 @@
           "as_of"
         ],
         "title": "StaffPayouts",
+        "type": "object"
+      },
+      "StaffReview": {
+        "properties": {
+          "author": {
+            "title": "Author",
+            "type": "string"
+          },
+          "body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "description": "Masked for the demo staff account.",
+            "title": "Email",
+            "type": "string"
+          },
+          "film_slug": {
+            "title": "Film Slug",
+            "type": "string"
+          },
+          "film_title": {
+            "title": "Film Title",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "rating": {
+            "title": "Rating",
+            "type": "integer"
+          },
+          "removed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Removed At"
+          },
+          "removed_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Removed Reason"
+          }
+        },
+        "required": [
+          "id",
+          "film_title",
+          "film_slug",
+          "rating",
+          "body",
+          "author",
+          "email",
+          "created_at",
+          "removed_reason",
+          "removed_at"
+        ],
+        "title": "StaffReview",
         "type": "object"
       },
       "StaffSeat": {
@@ -8694,6 +8793,128 @@
           }
         },
         "summary": "Mark Paid",
+        "tags": [
+          "frontrow staff"
+        ]
+      }
+    },
+    "/staff/reviews": {
+      "get": {
+        "description": "The latest reviews on movie pages (or the removed ones). Masked for the demo account.",
+        "operationId": "staff_reviews_staff_reviews_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "live",
+              "enum": [
+                "live",
+                "removed"
+              ],
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 60,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StaffReview"
+                  },
+                  "title": "Response Staff Reviews Staff Reviews Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (06 §C)"
+          }
+        },
+        "summary": "Staff Reviews",
+        "tags": [
+          "frontrow staff"
+        ]
+      }
+    },
+    "/staff/reviews/{review_id}": {
+      "patch": {
+        "description": "Remove an abusive review from the movie page, with a reason (audited).",
+        "operationId": "remove_review_staff_reviews__review_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "review_id",
+            "required": true,
+            "schema": {
+              "title": "Review Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffReview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (06 §C)"
+          }
+        },
+        "summary": "Remove Review",
         "tags": [
           "frontrow staff"
         ]

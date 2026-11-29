@@ -59,7 +59,7 @@ webhook_events (id text pk, received_at)
 Money is integer paise. Shows are generated lazily from `show_schedules` so the next 14 days always exist (no cron); shows with orders are never regenerated. Public lists show only `verified` businesses and `now_showing` films.
 
 **v2:** `blocked_seats (show_id, seat_id, reason, primary key (show_id, seat_id))`; `orders.channel = 'counter'`; `businesses.status = 'suspended'`.
-**v3:** `reviews (id, film_id, user_id, ticket_id unique, rating int 1–5, body, removed_reason null, created_at)`; `waitlist (id, show_id, user_id, seats int, status, offered_until, created_at)`; `payouts (id, business_id, week_start date, sales_paise, fee_paise, owed_paise, paid_at null)`.
+**v3 (as built, 0008–0009):** `reviews (id, film_id, user_id, ticket_id unique, rating int 1–5, body, removed_reason, removed_by, removed_at, created_at)` unique (film_id, user_id); `waitlist (id, show_id, user_id, seats 1–10, status waiting|offered|claimed|lapsed|left, offered_until, offered_seats text[], created_at)` one live entry per (show, user); `payouts (id, business_id, week_start date, sales_paise, fee_paise, owed_paise = sales − fee, paid_at, paid_by, created_at)` unique (business_id, week_start). A waitlist offer is a hold under the holder `wl:{entry}` in the same `fr:hold:*` keys.
 **v4:** `device_tokens (id, user_id, expo_token unique, platform, created_at, last_seen_at)`. Door scanning (Viraj, 2026-11-19): `checkins (id, ticket_id, show_id, scanner_id, client_scan_id, scanned_by user_id, scanned_at null, received_at, state confirmed|duplicate_flagged, reason null)` unique (scanner_id, client_scan_id) so a re-sent batch is a no-op; index (show_id, state). `tickets.checked_in_at` stays the single source of "admitted". `scanned_at` is the device clock (audit only, null for online scans); `received_at` is server time. `pending_sync` exists only on the device.
 
 ## B. Redis keys
@@ -128,7 +128,7 @@ Error envelope: `{ "error": { "code", "message", "details" } }`. 🔒 signed in 
 | v3 | `GET/PATCH /staff/payouts` · `GET/PATCH /staff/reviews` | |
 
 ### v3 customer · v4 app
-`POST /films/{slug}/reviews` (checked-in ticket required) · `POST /shows/{id}/waitlist` · `POST /waitlist/{id}/claim` · `POST /devices` 🔒.
+`POST /films/{slug}/reviews` (checked-in ticket required) · `GET/POST /shows/{id}/waitlist` · `POST /waitlist/{id}/claim` · `DELETE /waitlist/{id}` · `GET /my/waitlist` · `POST /devices` 🔒.
 
 ## D. Payload shapes that matter
 ```ts
