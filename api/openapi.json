@@ -283,9 +283,12 @@
       "BusinessDecision": {
         "properties": {
           "action": {
+            "description": "Suspend (L6) hides a verified business's shows, tickets sold stay valid; reinstate makes them public again.",
             "enum": [
               "approve",
-              "reject"
+              "reject",
+              "suspend",
+              "reinstate"
             ],
             "title": "Action",
             "type": "string"
@@ -300,7 +303,7 @@
                 "type": "null"
               }
             ],
-            "description": "Required to reject.",
+            "description": "Required to reject or suspend.",
             "title": "Note"
           }
         },
@@ -6514,7 +6517,7 @@
     },
     "/staff/businesses/{business_id}": {
       "patch": {
-        "description": "Approve (their shows go public) or reject with a reason.",
+        "description": "Approve (their shows go public), reject with a reason, suspend a verified business with\na reason (its shows hide; tickets sold still work) or reinstate it.",
         "operationId": "decide_business_staff_businesses__business_id__patch",
         "parameters": [
           {

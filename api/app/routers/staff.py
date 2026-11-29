@@ -120,7 +120,8 @@ async def businesses(
 async def decide_business(
     business_id: str, body: BusinessDecision, response: Response, db: Db, staff: Writer
 ) -> StaffBusiness:
-    """Approve (their shows go public) or reject with a reason."""
+    """Approve (their shows go public), reject with a reason, suspend a verified business with
+    a reason (its shows hide; tickets sold still work) or reinstate it."""
     return await svc.decide_business(db, business_id, body, _now(response))
 
 

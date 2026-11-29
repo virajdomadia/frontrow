@@ -102,8 +102,13 @@ class StaffBusiness(ApiModel):
 
 
 class BusinessDecision(ApiModel):
-    action: Literal["approve", "reject"]
-    note: str | None = Field(default=None, max_length=300, description="Required to reject.")
+    action: Literal["approve", "reject", "suspend", "reinstate"] = Field(
+        description="Suspend (L6) hides a verified business's shows, tickets sold stay valid; "
+        "reinstate makes them public again."
+    )
+    note: str | None = Field(
+        default=None, max_length=300, description="Required to reject or suspend."
+    )
 
 
 class StaffCounts(ApiModel):

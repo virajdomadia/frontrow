@@ -108,6 +108,10 @@ async def test_approvals(db_engine: AsyncEngine, db_app: FastAPI) -> None:
             f"/staff/businesses/{pending['id']}", json={"action": "approve"}
         )
         assert approved.json()["status"] == "verified" and approved.json()["verified_at"]
+        late = await staff.patch(  # a live business is suspended (L6), not rejected
+            f"/staff/businesses/{pending['id']}", json={"action": "reject", "note": "x"}
+        )
+        assert late.status_code == 409
         home = (await staff.get("/films/yeh-prem-mol-liya")).json()
         assert home["show_count"] > 0
 
