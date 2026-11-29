@@ -176,15 +176,16 @@ def monday(d: date) -> date:
 async def _weeks(
     db: AsyncSession, business_ids: list[uuid.UUID] | None, first: date, last: date
 ) -> dict[tuple[uuid.UUID, date], tuple[int, int, int, int, int]]:
-    """(business, week) → (orders, tickets, collected online, Frontrow fee, counter sales)."""
+    """(business, week) → (online orders, online tickets, collected online, Frontrow fee,
+    counter sales)."""
     week = cast(func.date_trunc("week", func.timezone("Asia/Kolkata", Order.paid_at)), Date)
     online = Order.channel == OrderChannel.ONLINE
     query = (
         select(
             Cinema.business_id,
             week,
-            func.count(Order.id),
-            func.coalesce(func.sum(_seats()), 0),
+            func.count(Order.id).filter(online),
+            func.coalesce(func.sum(_seats()).filter(online), 0),
             func.coalesce(func.sum(Order.total_paise).filter(online), 0),
             func.coalesce(func.sum(Order.fee_paise).filter(online), 0),
             func.coalesce(func.sum(Order.subtotal_paise).filter(~online), 0),
@@ -229,7 +230,8 @@ async def owner_payouts(db: AsyncSession, business: Business, now: datetime) -> 
             OwnerWeek(
                 week_start=w, week_end=w + timedelta(days=6), orders=n, tickets=t,
                 sales_paise=sales, fee_paise=fee, owed_paise=sales - fee, counter_paise=counter,
-                status="paid" if p else "in_progress" if w == this else "due",
+                status="paid" if p else "in_progress" if w == this else "due" if sales > fee
+                else "nothing",
                 paid_at=p.paid_at if p else None,
             )
         )  # fmt: skip
@@ -284,7 +286,10 @@ async def mark_paid(
 ) -> StaffPayoutRow:
     """Freeze a closed week's statement as paid, once (a second call is a 409)."""
     business = await db.get(Business, business_id)
-    if business is None:
+    if business is None or business.status not in (
+        BusinessStatus.VERIFIED,
+        BusinessStatus.SUSPENDED,
+    ):
         raise ApiError("not_found", "No such business")
     if week_start != monday(week_start):
         raise ApiError(

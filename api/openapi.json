@@ -3186,6 +3186,7 @@
             "type": "integer"
           },
           "orders": {
+            "description": "Online bookings (counter sales are in `counter_paise`).",
             "title": "Orders",
             "type": "integer"
           },
@@ -3212,15 +3213,18 @@
             "type": "integer"
           },
           "status": {
+            "description": "`nothing`: a closed week with no online sales, so nothing to pay.",
             "enum": [
               "in_progress",
               "due",
-              "paid"
+              "paid",
+              "nothing"
             ],
             "title": "Status",
             "type": "string"
           },
           "tickets": {
+            "description": "Online tickets.",
             "title": "Tickets",
             "type": "integer"
           },

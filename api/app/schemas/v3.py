@@ -77,13 +77,15 @@ class SalesReport(ApiModel):
 class OwnerWeek(ApiModel):
     week_start: date
     week_end: date
-    orders: int
-    tickets: int
+    orders: int = Field(description="Online bookings (counter sales are in `counter_paise`).")
+    tickets: int = Field(description="Online tickets.")
     sales_paise: int = Field(description="Collected online by Frontrow (incl. its fee).")
     fee_paise: int
     owed_paise: int = Field(description="sales − fee, to the paisa.")
     counter_paise: int = Field(description="Cash taken at the counter: already the cinema's.")
-    status: Literal["in_progress", "due", "paid"]
+    status: Literal["in_progress", "due", "paid", "nothing"] = Field(
+        description="`nothing`: a closed week with no online sales, so nothing to pay."
+    )
     paid_at: datetime | None
 
 

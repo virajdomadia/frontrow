@@ -12,6 +12,7 @@ const STATUS = {
   in_progress: ["This week", "bg-ink/8 text-ink-2"],
   due: ["Due from Frontrow", "bg-amber/15 text-[#8a4a10]"],
   paid: ["Paid", "bg-mint/15 text-[#1f6e57]"],
+  nothing: ["No online sales", "bg-ink/8 text-ink-3"],
 } as const;
 
 /** O10 · Payouts (A4): the weekly statement, collected online minus Frontrow's fee, to the paisa. Ledger only. */
@@ -40,7 +41,7 @@ export default async function PayoutsPage() {
                 </span>
               </span>
               <span className="text-sm text-ink-2">
-                {w.tickets} tickets in {w.orders} bookings{w.counter_paise ? `, plus ${rupeesExact(w.counter_paise)} cash at your counter` : ""}
+                {w.tickets} tickets in {w.orders} online bookings{w.counter_paise ? `, plus ${rupeesExact(w.counter_paise)} cash at your counter` : ""}
                 {w.paid_at ? `. Marked paid ${when(w.paid_at)}` : ""}
               </span>
             </div>

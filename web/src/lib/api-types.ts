@@ -2687,7 +2687,10 @@ export interface components {
             counter_paise: number;
             /** Fee Paise */
             fee_paise: number;
-            /** Orders */
+            /**
+             * Orders
+             * @description Online bookings (counter sales are in `counter_paise`).
+             */
             orders: number;
             /**
              * Owed Paise
@@ -2703,10 +2706,14 @@ export interface components {
             sales_paise: number;
             /**
              * Status
+             * @description `nothing`: a closed week with no online sales, so nothing to pay.
              * @enum {string}
              */
-            status: "in_progress" | "due" | "paid";
-            /** Tickets */
+            status: "in_progress" | "due" | "paid" | "nothing";
+            /**
+             * Tickets
+             * @description Online tickets.
+             */
             tickets: number;
             /**
              * Week End
