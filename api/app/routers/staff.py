@@ -27,7 +27,8 @@ from app.schemas.staff import (
     StaffFilm,
     StaffFilmRequest,
 )
-from app.services import outbox, support, waitlist
+from app.schemas.v3 import MarkPaid, StaffPayoutRow, StaffPayouts
+from app.services import money, outbox, support, waitlist
 from app.services import staff as svc
 from app.services.auth import (
     DEMO_DOMAIN,
@@ -246,3 +247,23 @@ async def marketplace_view(
     """Tickets, sales, Frontrow's fee and the busiest films and cinemas (cached a minute).
     No personal data, so the demo staff account sees the same numbers."""
     return await marketplace(db, redis, period, _now(response))
+
+
+# --- v3 A4: payouts -------------------------------------------------------------------------------
+
+
+@router.get("/payouts", response_model=StaffPayouts)
+async def payouts(response: Response, db: Db, staff: Reader) -> StaffPayouts:
+    """What each cinema business is owed per closed week (online sales minus Frontrow's fee),
+    and what was marked paid. Ledger only. Business totals, no personal data."""
+    return await money.staff_payouts(db, _now(response))
+
+
+@router.patch(
+    "/payouts",
+    response_model=StaffPayoutRow,
+    responses={409: {"description": "`week_open`, `nothing_owed` or `already_paid`"}},
+)
+async def mark_paid(body: MarkPaid, response: Response, db: Db, staff: Writer) -> StaffPayoutRow:
+    """Mark a business's closed week paid: its statement is frozen, once, and audited."""
+    return await money.mark_paid(db, staff.user, body.business_id, body.week_start, _now(response))

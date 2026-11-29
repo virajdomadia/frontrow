@@ -17,6 +17,13 @@ export function rupees(paise: number) {
   return `₹${rupeeFmt.format(Math.round(paise / 100))}`;
 }
 
+const paiseFmt = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** 2233774 → "₹22,337.74": money statements, to the paisa (v3 payouts). */
+export function rupeesExact(paise: number) {
+  return `₹${paiseFmt.format(paise / 100)}`;
+}
+
 /** 22000, 56000 → "₹220–560" */
 export function priceRange(minPaise: number, maxPaise: number) {
   if (minPaise === maxPaise) return rupees(minPaise);

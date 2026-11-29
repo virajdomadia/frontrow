@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { TEMPLATE_LABEL } from "@/components/owner/format";
 import { LayoutPreview } from "@/components/owner/LayoutPreview";
+import { SeatHeatmap } from "@/components/owner/SeatHeatmap";
 import { PageHead, Stat } from "@/components/owner/ui";
 import { buttonVariants } from "@/components/ui/button";
 import { api, ApiRequestError } from "@/lib/api";
@@ -20,6 +21,7 @@ export default async function ScreenPage({ params }: Props) {
     if (e instanceof ApiRequestError && e.status === 404) notFound();
     throw e;
   }
+  const heat = await api("/owner/screens/{screen_id}/heatmap", { params: { screen_id: id }, auth: true });
   return (
     <>
       <PageHead
@@ -39,6 +41,19 @@ export default async function ScreenPage({ params }: Props) {
         <Stat label="Upcoming shows" value={screen.upcoming_shows} />
       </div>
       <LayoutPreview layout={screen.layout} />
+      <section aria-labelledby="heat" className="mt-10 grid gap-3">
+        <div>
+          <h2 id="heat" className="font-cond text-3xl font-extrabold uppercase">
+            Which seats sell first
+          </h2>
+          <p className="max-w-[65ch] text-sm text-muted-foreground">
+            {heat.shows
+              ? `Across the ${heat.shows} shows that played here in the last ${heat.days} days: the darker a seat, the sooner it's usually booked.`
+              : `Fills in once shows have played here (the last ${heat.days} days count).`}
+          </p>
+        </div>
+        {heat.shows > 0 && <SeatHeatmap layout={screen.layout} seats={heat.seats} shows={heat.shows} />}
+      </section>
     </>
   );
 }

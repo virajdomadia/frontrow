@@ -1636,6 +1636,65 @@
         "title": "Health",
         "type": "object"
       },
+      "HeatSeat": {
+        "properties": {
+          "heat": {
+            "description": "0–1: 1 = sold first at every show.",
+            "title": "Heat",
+            "type": "number"
+          },
+          "seat_id": {
+            "title": "Seat Id",
+            "type": "string"
+          },
+          "sold": {
+            "description": "Shows this seat sold at.",
+            "title": "Sold",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seat_id",
+          "sold",
+          "heat"
+        ],
+        "title": "HeatSeat",
+        "type": "object"
+      },
+      "Heatmap": {
+        "properties": {
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "screen_id": {
+            "format": "uuid",
+            "title": "Screen Id",
+            "type": "string"
+          },
+          "seats": {
+            "description": "Seats that sold at least once.",
+            "items": {
+              "$ref": "#/components/schemas/HeatSeat"
+            },
+            "title": "Seats",
+            "type": "array"
+          },
+          "shows": {
+            "description": "Shows that played on the screen in the window.",
+            "title": "Shows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "screen_id",
+          "days",
+          "shows",
+          "seats"
+        ],
+        "title": "Heatmap",
+        "type": "object"
+      },
       "HeldSeat": {
         "properties": {
           "expires_at": {
@@ -1934,6 +1993,26 @@
           "label"
         ],
         "title": "LayoutTier",
+        "type": "object"
+      },
+      "MarkPaid": {
+        "properties": {
+          "business_id": {
+            "format": "uuid",
+            "title": "Business Id",
+            "type": "string"
+          },
+          "week_start": {
+            "format": "date",
+            "title": "Week Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "business_id",
+          "week_start"
+        ],
+        "title": "MarkPaid",
         "type": "object"
       },
       "Marketplace": {
@@ -3095,6 +3174,86 @@
         "title": "OwnerToday",
         "type": "object"
       },
+      "OwnerWeek": {
+        "properties": {
+          "counter_paise": {
+            "description": "Cash taken at the counter: already the cinema's.",
+            "title": "Counter Paise",
+            "type": "integer"
+          },
+          "fee_paise": {
+            "title": "Fee Paise",
+            "type": "integer"
+          },
+          "orders": {
+            "description": "Online bookings (counter sales are in `counter_paise`).",
+            "title": "Orders",
+            "type": "integer"
+          },
+          "owed_paise": {
+            "description": "sales − fee, to the paisa.",
+            "title": "Owed Paise",
+            "type": "integer"
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
+          },
+          "sales_paise": {
+            "description": "Collected online by Frontrow (incl. its fee).",
+            "title": "Sales Paise",
+            "type": "integer"
+          },
+          "status": {
+            "description": "`nothing`: a closed week with no online sales, so nothing to pay.",
+            "enum": [
+              "in_progress",
+              "due",
+              "paid",
+              "nothing"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tickets": {
+            "description": "Online tickets.",
+            "title": "Tickets",
+            "type": "integer"
+          },
+          "week_end": {
+            "format": "date",
+            "title": "Week End",
+            "type": "string"
+          },
+          "week_start": {
+            "format": "date",
+            "title": "Week Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "week_start",
+          "week_end",
+          "orders",
+          "tickets",
+          "sales_paise",
+          "fee_paise",
+          "owed_paise",
+          "counter_paise",
+          "status",
+          "paid_at"
+        ],
+        "title": "OwnerWeek",
+        "type": "object"
+      },
       "Person": {
         "properties": {
           "email": {
@@ -3275,6 +3434,58 @@
         "title": "RegisterBusiness",
         "type": "object"
       },
+      "ReportRow": {
+        "properties": {
+          "counter_paise": {
+            "description": "The part of sales paid in cash at the counter.",
+            "title": "Counter Paise",
+            "type": "integer"
+          },
+          "fee_paise": {
+            "description": "Frontrow's fee on the online orders.",
+            "title": "Fee Paise",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "orders": {
+            "title": "Orders",
+            "type": "integer"
+          },
+          "sales_paise": {
+            "description": "Ticket sales before Frontrow's fee, online + counter.",
+            "title": "Sales Paise",
+            "type": "integer"
+          },
+          "sort": {
+            "description": "Order key (ISO day or start time; title for films).",
+            "title": "Sort",
+            "type": "string"
+          },
+          "tickets": {
+            "title": "Tickets",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "orders",
+          "tickets",
+          "sales_paise",
+          "fee_paise",
+          "counter_paise",
+          "sort"
+        ],
+        "title": "ReportRow",
+        "type": "object"
+      },
       "RequestDecision": {
         "properties": {
           "action": {
@@ -3386,6 +3597,69 @@
           "created_at"
         ],
         "title": "ReviewOut",
+        "type": "object"
+      },
+      "SalesReport": {
+        "properties": {
+          "by": {
+            "enum": [
+              "film",
+              "show",
+              "day"
+            ],
+            "title": "By",
+            "type": "string"
+          },
+          "counter_paise": {
+            "title": "Counter Paise",
+            "type": "integer"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "fee_paise": {
+            "title": "Fee Paise",
+            "type": "integer"
+          },
+          "orders": {
+            "title": "Orders",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ReportRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "sales_paise": {
+            "title": "Sales Paise",
+            "type": "integer"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "tickets": {
+            "title": "Tickets",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "by",
+          "start",
+          "end",
+          "rows",
+          "orders",
+          "tickets",
+          "sales_paise",
+          "fee_paise",
+          "counter_paise"
+        ],
+        "title": "SalesReport",
         "type": "object"
       },
       "ScreenIn": {
@@ -4562,6 +4836,107 @@
           "created_at"
         ],
         "title": "StaffFilmRequest",
+        "type": "object"
+      },
+      "StaffPayoutRow": {
+        "properties": {
+          "business": {
+            "title": "Business",
+            "type": "string"
+          },
+          "business_id": {
+            "format": "uuid",
+            "title": "Business Id",
+            "type": "string"
+          },
+          "fee_paise": {
+            "title": "Fee Paise",
+            "type": "integer"
+          },
+          "owed_paise": {
+            "title": "Owed Paise",
+            "type": "integer"
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
+          },
+          "sales_paise": {
+            "title": "Sales Paise",
+            "type": "integer"
+          },
+          "suspended": {
+            "title": "Suspended",
+            "type": "boolean"
+          },
+          "tickets": {
+            "title": "Tickets",
+            "type": "integer"
+          },
+          "week_end": {
+            "format": "date",
+            "title": "Week End",
+            "type": "string"
+          },
+          "week_start": {
+            "format": "date",
+            "title": "Week Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "business_id",
+          "business",
+          "suspended",
+          "week_start",
+          "week_end",
+          "tickets",
+          "sales_paise",
+          "fee_paise",
+          "owed_paise",
+          "paid_at"
+        ],
+        "title": "StaffPayoutRow",
+        "type": "object"
+      },
+      "StaffPayouts": {
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "due_paise": {
+            "title": "Due Paise",
+            "type": "integer"
+          },
+          "due_weeks": {
+            "title": "Due Weeks",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/StaffPayoutRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows",
+          "due_paise",
+          "due_weeks",
+          "as_of"
+        ],
+        "title": "StaffPayouts",
         "type": "object"
       },
       "StaffSeat": {
@@ -6470,6 +6845,137 @@
         ]
       }
     },
+    "/owner/payouts": {
+      "get": {
+        "description": "The weekly statement: collected online − Frontrow's fee = owed, the last six weeks.",
+        "operationId": "payouts_owner_payouts_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OwnerWeek"
+                  },
+                  "title": "Response Payouts Owner Payouts Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (06 §C)"
+          }
+        },
+        "summary": "Payouts",
+        "tags": [
+          "theatre owner"
+        ]
+      }
+    },
+    "/owner/reports": {
+      "get": {
+        "description": "Paid sales by film, show or day (ticket sales before Frontrow's fee; online + counter),\nup to 92 days. Totals are the rows' sums.",
+        "operationId": "reports_owner_reports_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "by",
+            "required": false,
+            "schema": {
+              "default": "day",
+              "pattern": "^(film|show|day)$",
+              "title": "By",
+              "type": "string"
+            }
+          },
+          {
+            "description": "IST day; default a week ago",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "IST day; default a week ago",
+              "title": "From"
+            }
+          },
+          {
+            "description": "IST day; default today",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "IST day; default today",
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "pattern": "^(json|csv)$",
+              "title": "Format",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesReport"
+                }
+              },
+              "text/csv": {}
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (06 §C)"
+          }
+        },
+        "summary": "Reports",
+        "tags": [
+          "theatre owner"
+        ]
+      }
+    },
     "/owner/screens/preview": {
       "post": {
         "description": "The layout these knobs would produce — the live preview while setting up a screen.",
@@ -6549,6 +7055,49 @@
           }
         },
         "summary": "Screen",
+        "tags": [
+          "theatre owner"
+        ]
+      }
+    },
+    "/owner/screens/{screen_id}/heatmap": {
+      "get": {
+        "description": "Which seats sell first on this screen, over the last 30 days of shows.",
+        "operationId": "heatmap_owner_screens__screen_id__heatmap_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "screen_id",
+            "required": true,
+            "schema": {
+              "title": "Screen Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Heatmap"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (06 §C)"
+          }
+        },
+        "summary": "Heatmap",
         "tags": [
           "theatre owner"
         ]
@@ -8070,6 +8619,81 @@
           }
         },
         "summary": "Retry Emails",
+        "tags": [
+          "frontrow staff"
+        ]
+      }
+    },
+    "/staff/payouts": {
+      "get": {
+        "description": "What each cinema business is owed per closed week (online sales minus Frontrow's fee),\nand what was marked paid. Ledger only. Business totals, no personal data.",
+        "operationId": "payouts_staff_payouts_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffPayouts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (06 §C)"
+          }
+        },
+        "summary": "Payouts",
+        "tags": [
+          "frontrow staff"
+        ]
+      },
+      "patch": {
+        "description": "Mark a business's closed week paid: its statement is frozen, once, and audited.",
+        "operationId": "mark_paid_staff_payouts_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkPaid"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffPayoutRow"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "`week_open`, `nothing_owed` or `already_paid`"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (06 §C)"
+          }
+        },
+        "summary": "Mark Paid",
         "tags": [
           "frontrow staff"
         ]
