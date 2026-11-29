@@ -6,32 +6,39 @@ import { api } from "@/lib/api";
 
 export const metadata: Metadata = { title: "Approvals" };
 
-const STATUSES = ["pending", "verified", "rejected"] as const;
+const STATUSES = ["pending", "verified", "suspended", "rejected", "all"] as const;
 type Status = (typeof STATUSES)[number];
-const LABEL: Record<Status, string> = { pending: "Waiting", verified: "Verified", rejected: "Rejected" };
+const LABEL: Record<Status, string> = { pending: "Waiting", verified: "Verified", suspended: "Suspended", rejected: "Rejected", all: "All" };
 
 type Props = { searchParams: Promise<{ status?: string | string[] }> };
 
-/** T4 · approvals: new cinema businesses, approve (their shows go public) or reject with a reason. */
+/** T4 · approvals and T5 · cinema list: approve (their shows go public), reject, suspend or reinstate. */
 export default async function BusinessesPage({ searchParams }: Props) {
   const raw = (await searchParams).status;
   const status: Status = STATUSES.includes(raw as Status) ? (raw as Status) : "pending";
-  const [me, businesses] = await Promise.all([staffMe(), api("/staff/businesses", { auth: true, searchParams: { status } })]);
+  const [me, businesses] = await Promise.all([staffMe(), api("/staff/businesses", { auth: true, searchParams: status === "all" ? {} : { status } })]);
   const demo = !!me?.is_demo;
 
   return (
     <>
-      <PageHead
-        title="Cinema approvals"
-        sub="Every new business is checked once — call the phone number, look at the cinemas — before anything it builds goes public."
-      />
+      {status === "pending" ? (
+        <PageHead
+          title="Cinema approvals"
+          sub="Every new business is checked once — call the phone number, look at the cinemas — before anything it builds goes public."
+        />
+      ) : (
+        <PageHead
+          title="Cinemas"
+          sub="Every business and its cinemas. Suspending one hides its shows from customers at once; tickets already sold still open the door."
+        />
+      )}
       <Tabs
         current={status}
         items={STATUSES.map((s) => ({ key: s, href: `/staff/businesses?status=${s}`, label: LABEL[s] }))}
       />
       {businesses.length === 0 ? (
         <Empty
-          title={status === "pending" ? "Nothing waiting" : `No ${LABEL[status].toLowerCase()} businesses`}
+          title={status === "pending" ? "Nothing waiting" : status === "all" ? "No businesses yet" : `No ${LABEL[status].toLowerCase()} businesses`}
           body={status === "pending" ? "New registrations from the business door appear here." : "Decisions you make show up here."}
         />
       ) : (
@@ -52,7 +59,7 @@ export default async function BusinessesPage({ searchParams }: Props) {
 
                 {b.review_note && (
                   <p className="rounded-btn bg-red/8 px-3 py-2 text-sm text-ink">
-                    <b className="text-red-dark">Rejected:</b> {b.review_note}
+                    <b className="text-red-dark">{b.status === "suspended" ? "Suspended:" : "Rejected:"}</b> {b.review_note}
                   </p>
                 )}
 
@@ -88,7 +95,10 @@ export default async function BusinessesPage({ searchParams }: Props) {
                   <dt className="font-semibold text-ink-2">Shows</dt>
                   <dd className="m-0">
                     {b.scheduled_shows} upcoming {b.scheduled_shows === 1 ? "show" : "shows"}
-                    {b.status !== "verified" && b.scheduled_shows > 0 && (
+                    {b.status === "suspended" && b.scheduled_shows > 0 && (
+                      <span className="text-muted-foreground"> · hidden while suspended</span>
+                    )}
+                    {(b.status === "pending" || b.status === "rejected") && b.scheduled_shows > 0 && (
                       <span className="text-muted-foreground"> — public as soon as you approve</span>
                     )}
                   </dd>

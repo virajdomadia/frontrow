@@ -55,8 +55,13 @@ export default async function OwnerLayout({ children }: { children: React.ReactN
       )}
       {business.status === "suspended" && (
         <div role="alert" className="mx-auto mt-4 w-[min(1280px,100%-32px)] lg:w-[min(1280px,100%-64px)] rounded-card border border-red/40 bg-red/5 px-4 py-3 text-[15px] text-ink-2">
-          <b className="text-red-dark">Suspended.</b> Your shows are hidden from customers; existing tickets still work. Contact
-          Frontrow support.
+          <b className="text-red-dark">Suspended.</b> Your shows are hidden from customers; existing tickets still work.
+          {business.review_note && (
+            <>
+              {" "}Frontrow staff said: <q className="font-medium text-ink">{business.review_note}</q>
+            </>
+          )}{" "}
+          Contact Frontrow support.
         </div>
       )}
       <main id="main" className="mx-auto w-[min(1280px,100%-32px)] lg:w-[min(1280px,100%-64px)] pt-8 pb-20">{children}</main>

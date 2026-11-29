@@ -841,7 +841,8 @@ export interface paths {
         head?: never;
         /**
          * Decide Business
-         * @description Approve (their shows go public) or reject with a reason.
+         * @description Approve (their shows go public), reject with a reason, suspend a verified business with
+         *     a reason (its shows hide; tickets sold still work) or reinstate it.
          */
         patch: operations["decide_business_staff_businesses__business_id__patch"];
         trace?: never;
@@ -1140,12 +1141,13 @@ export interface components {
         BusinessDecision: {
             /**
              * Action
+             * @description Suspend (L6) hides a verified business's shows, tickets sold stay valid; reinstate makes them public again.
              * @enum {string}
              */
-            action: "approve" | "reject";
+            action: "approve" | "reject" | "suspend" | "reinstate";
             /**
              * Note
-             * @description Required to reject.
+             * @description Required to reject or suspend.
              */
             note?: string | null;
         };
