@@ -16,7 +16,7 @@ const REFRESH_MS = 20_000;
  * sales. The selected show's map is live (pushed); the totals refresh when that map changes,
  * after the owner acts, and every 20 s while the tab is visible (other shows' sales).
  */
-export function TodayBoard({ initial, demo }: { initial: OwnerToday; demo: boolean }) {
+export function TodayBoard({ initial, demo, suspended = false }: { initial: OwnerToday; demo: boolean; suspended?: boolean }) {
   const [day, setDay] = useState(initial);
   const [done, setDone] = useState("");
   const upcoming = (s: OwnerShow) => new Date(s.starts_at).getTime() > Date.now();
@@ -112,6 +112,7 @@ export function TodayBoard({ initial, demo }: { initial: OwnerToday; demo: boole
                 key={show.id}
                 show={show}
                 demo={demo}
+                suspended={suspended}
                 onChange={refresh}
                 onCancelled={(summary) => {
                   setDone(summary);

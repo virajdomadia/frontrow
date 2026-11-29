@@ -150,6 +150,30 @@ PUBLISH_S
 return 1
 """.replace("PUBLISH_S", PUB.format(msg="'s'"))
 
+# KEYS = hash, version, hold keys…; ARGV = from, to, now_ms, net, seat ids… — hand every seat
+# held by `from` (a waitlist offer) to `to` with the time it has left, all or none. Returns the
+# count; 0 if any isn't `from`'s; -1 if `to` already holds seats here (one deadline per holder,
+# and the 10-seat cap, stay true: an offer is at most 10 seats).
+TRANSFER = """
+local from, to, now, net = ARGV[1], ARGV[2], tonumber(ARGV[3]), ARGV[4]
+for i = 3, #KEYS do
+  if redis.call('GET', KEYS[i]) ~= from or redis.call('PTTL', KEYS[i]) <= 0 then return 0 end
+end
+local all = redis.call('HGETALL', KEYS[1])
+for j = 1, #all, 2 do
+  local h, e = string.match(all[j + 1], '^([^|]*)|.*|(%d+)$')
+  if h == to and tonumber(e) > now then return -1 end
+end
+for i = 3, #KEYS do
+  local left = redis.call('PTTL', KEYS[i])
+  redis.call('SET', KEYS[i], to, 'PX', left)
+  redis.call('HSET', KEYS[1], ARGV[i + 2], to .. '|' .. net .. '|' .. (now + left))
+end
+redis.call('INCR', KEYS[2])
+PUBLISH_H
+return #KEYS - 2
+""".replace("PUBLISH_H", PUB.format(msg="'h'"))
+
 # KEYS = hash; ARGV = seat, value, seat, value… — drop mirror entries that are still the stale
 # value we read (a fresh hold written in between is left alone).
 PRUNE = """
@@ -309,6 +333,23 @@ async def release(
     keys += [hold_key(showtime_id, s) for s in seat_ids]
     try:
         return int(await redis.eval(RELEASE, len(keys), *keys, holder, *seat_ids))  # type: ignore[misc]
+    except RedisError as e:
+        raise _unavailable(e) from e
+
+
+async def transfer(
+    redis: Redis, showtime_id: uuid.UUID | str, src: str, dst: str, seat_ids: Sequence[str],
+    net: str = "",
+) -> int:  # fmt: skip
+    """Move `src`'s holds on all of `seat_ids` to `dst`, keeping their deadline; 0 if any of them
+    isn't `src`'s any more (lapsed, or never was)."""
+    if not seat_ids:
+        return 0
+    keys = [hash_key(showtime_id), version_key(showtime_id)]
+    keys += [hold_key(showtime_id, s) for s in seat_ids]
+    now = _ms(datetime.now(UTC))
+    try:
+        return int(await redis.eval(TRANSFER, len(keys), *keys, src, dst, now, net, *seat_ids))  # type: ignore[misc]
     except RedisError as e:
         raise _unavailable(e) from e
 

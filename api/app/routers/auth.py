@@ -1,6 +1,7 @@
 """Auth routes (06 §C): email code → verify for the three doors, demo sign-in, sign-out, me,
 and `POST/DELETE /auth/token` bearer sessions for the v4 app (same code flow)."""
 
+import logging
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -18,9 +19,12 @@ from app.redis import optional_redis, require_redis
 from app.schemas.auth import BusinessRef, CodeRequest, Demo, Me, Token, TokenRequest, Verify
 from app.services import auth as svc
 from app.services import demo as demo_svc
+from app.services import waitlist
 from app.services.auth import Auth, optional_auth, require_auth
 from app.services.holds import rate_limit
 from app.services.mail import mailer_for
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -113,7 +117,8 @@ async def demo(
 ) -> Me:
     """One click, no email: the seeded demo customer, theatre owner (Orbit Cinemas) or staff
         member (both view-only). The demo customer always has an upcoming and a past booking, and
-    what earlier visitors booked as them is undone."""
+    what earlier visitors booked as them is undone. They're first in line for a sold-out show,
+    with seats on offer to claim (v3)."""
     ip = svc.client_ip(request, _settings(request))
     if redis is not None and ip:
         await rate_limit(redis, f"demo:{ip}", 10)
@@ -123,6 +128,12 @@ async def demo(
     if body.as_ == "customer":
         await demo_svc.reset(db, user, now=datetime.now(UTC))
         await demo_svc.ensure_bookings(db, redis, user, now=datetime.now(UTC))
+        try:
+            await waitlist.ensure_demo(request.app, db, redis, user, now=datetime.now(UTC))
+        except Exception:  # the sign-in matters more than the demo's waitlist offer
+            log.exception("could not set up the demo customer's waitlist")
+            await db.rollback()
+            await db.refresh(user)
     return await _start_web_session(request, response, db, user)
 
 

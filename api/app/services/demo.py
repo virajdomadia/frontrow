@@ -16,7 +16,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Business, Cinema, Film, Order, Screen, Show, ShowPrice, User
+from app.models import Business, Cinema, Film, Order, Review, Screen, Show, ShowPrice, User
 from app.models.enums import BusinessStatus, FilmStatus, OrderStatus, ShowStatus
 from app.services import holds
 from app.services.orders import PAY_WINDOW
@@ -44,6 +44,11 @@ def centre_pair(screen: Screen, tier: str, taken: set[str], size: int = 2) -> li
 
 
 async def reset(db: AsyncSession, customer: User, *, now: datetime) -> None:
+    # What a visitor wrote as the demo customer is theirs for a while, then the next one's to
+    # write (A1): it never shows on a public page anyway.
+    await db.execute(
+        delete(Review).where(Review.user_id == customer.id, Review.created_at < now - PAY_WINDOW)
+    )
     # Tickets and order seats go with the order (ON DELETE CASCADE).
     await db.execute(
         delete(Order).where(

@@ -45,7 +45,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 const TIME_STYLE: Record<Fill, string> = {
   available: "border-[#3E8E74] text-[#1F6F58] hover:bg-[#3E8E74] hover:text-white",
   filling: "border-amber text-amber hover:bg-amber hover:text-white",
-  sold_out: "pointer-events-none border-ink/15 text-ink-3 line-through decoration-ink/40",
+  sold_out: "border-ink/15 text-ink-3 hover:border-ink/40",
 };
 
 /** C4 · Showtimes: a date strip, then every cinema with its times coloured by availability. */
@@ -135,10 +135,16 @@ export default async function ShowtimesPage({ params, searchParams }: Props) {
                     const prices = s.tiers.map((t) => t.price_paise);
                     const label = `${showTime(s.starts_at)}, ${s.screen_name}, ${FILL_LABEL[s.fill]}${prices.length ? `, ${priceRange(Math.min(...prices), Math.max(...prices))}` : ""}`;
                     return s.fill === "sold_out" ? (
-                      <span key={s.id} aria-label={label} className={cn("grid rounded-btn border-2 px-3.5 py-1.5 text-center", TIME_STYLE.sold_out)}>
-                        <b className="font-cond text-lg leading-tight">{showTime(s.starts_at)}</b>
+                      <Link
+                        key={s.id}
+                        href={`/book/${s.id}`}
+                        aria-label={`${label}, join the waitlist`}
+                        className={cn("grid rounded-btn border-2 px-3.5 py-1.5 text-center no-underline", TIME_STYLE.sold_out)}
+                      >
+                        <b className="font-cond text-lg leading-tight line-through decoration-ink/40">{showTime(s.starts_at)}</b>
                         <span className="text-xs tracking-[.06em] uppercase">Sold out</span>
-                      </span>
+                        <span className="text-xs font-semibold text-red-dark">Join waitlist</span>
+                      </Link>
                     ) : (
                       <Link
                         key={s.id}

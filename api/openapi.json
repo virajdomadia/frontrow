@@ -692,6 +692,34 @@
         "title": "CinemaShows",
         "type": "object"
       },
+      "Claimed": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "seat_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Seat Ids",
+            "type": "array"
+          },
+          "show_id": {
+            "format": "uuid",
+            "title": "Show Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "show_id",
+          "seat_ids",
+          "expires_at"
+        ],
+        "title": "Claimed",
+        "type": "object"
+      },
       "CodeRequest": {
         "properties": {
           "door": {
@@ -1112,6 +1140,9 @@
             "title": "Release Date",
             "type": "string"
           },
+          "reviews": {
+            "$ref": "#/components/schemas/FilmReviews"
+          },
           "runtime_min": {
             "anyOf": [
               {
@@ -1188,7 +1219,8 @@
           "synopsis",
           "cast_crew",
           "trailer_url",
-          "versions"
+          "versions",
+          "reviews"
         ],
         "title": "FilmDetail",
         "type": "object"
@@ -1437,6 +1469,35 @@
         "title": "FilmRequestIn",
         "type": "object"
       },
+      "FilmReviews": {
+        "properties": {
+          "rating": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rating"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until a film has a rating."
+          },
+          "reviews": {
+            "description": "The latest few, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/ReviewOut"
+            },
+            "title": "Reviews",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rating",
+          "reviews"
+        ],
+        "title": "FilmReviews",
+        "type": "object"
+      },
       "FilmShows": {
         "properties": {
           "cinemas": {
@@ -1658,6 +1719,21 @@
           "coming_soon"
         ],
         "title": "Home",
+        "type": "object"
+      },
+      "JoinWaitlist": {
+        "properties": {
+          "seats": {
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Seats",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seats"
+        ],
+        "title": "JoinWaitlist",
         "type": "object"
       },
       "Layout": {
@@ -1980,6 +2056,44 @@
           "businesses"
         ],
         "title": "Me",
+        "type": "object"
+      },
+      "MyReview": {
+        "properties": {
+          "can_review": {
+            "description": "A ticket on this order was scanned in, not reviewed yet.",
+            "title": "Can Review",
+            "type": "boolean"
+          },
+          "mine": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The customer's review of this film, if any."
+          },
+          "removed_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why staff removed it (only the author sees this).",
+            "title": "Removed Reason"
+          }
+        },
+        "required": [
+          "can_review",
+          "mine"
+        ],
+        "title": "MyReview",
         "type": "object"
       },
       "MyTickets": {
@@ -3028,6 +3142,31 @@
         "title": "Ranked",
         "type": "object"
       },
+      "Rating": {
+        "properties": {
+          "average": {
+            "description": "Out of 5, one decimal.",
+            "title": "Average",
+            "type": "number"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "liked_pct": {
+            "description": "Share of ratings that are 4 or 5 stars.",
+            "title": "Liked Pct",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "average",
+          "liked_pct"
+        ],
+        "title": "Rating",
+        "type": "object"
+      },
       "RecentOrder": {
         "properties": {
           "amount_paise": {
@@ -3177,6 +3316,76 @@
           "action"
         ],
         "title": "RequestDecision",
+        "type": "object"
+      },
+      "ReviewIn": {
+        "properties": {
+          "body": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body"
+          },
+          "rating": {
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Rating",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rating"
+        ],
+        "title": "ReviewIn",
+        "type": "object"
+      },
+      "ReviewOut": {
+        "properties": {
+          "author": {
+            "description": "\"Ananya I.\" — first name and an initial.",
+            "title": "Author",
+            "type": "string"
+          },
+          "body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "rating": {
+            "title": "Rating",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "rating",
+          "body",
+          "author",
+          "created_at"
+        ],
+        "title": "ReviewOut",
         "type": "object"
       },
       "ScreenIn": {
@@ -3661,6 +3870,36 @@
           "tiers"
         ],
         "title": "ShowSlot",
+        "type": "object"
+      },
+      "ShowWaitlist": {
+        "properties": {
+          "can_join": {
+            "description": "Every free seat is sold, blocked or held right now.",
+            "title": "Can Join",
+            "type": "boolean"
+          },
+          "mine": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WaitlistOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "can_join",
+          "waiting",
+          "mine"
+        ],
+        "title": "ShowWaitlist",
         "type": "object"
       },
       "StaffActionOut": {
@@ -4423,6 +4662,17 @@
           "order": {
             "$ref": "#/components/schemas/Order"
           },
+          "review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MyReview"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The customer's review (A1)."
+          },
           "tickets": {
             "items": {
               "$ref": "#/components/schemas/TicketOut"
@@ -4736,6 +4986,76 @@
         ],
         "title": "Version",
         "type": "object"
+      },
+      "WaitlistOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "offered_seats": {
+            "description": "Seat labels on offer (\"G9\"), while offered.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Offered Seats",
+            "type": "array"
+          },
+          "offered_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offered Until"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "1 = next in line; null unless waiting.",
+            "title": "Position"
+          },
+          "seats": {
+            "title": "Seats",
+            "type": "integer"
+          },
+          "show": {
+            "$ref": "#/components/schemas/OrderShow"
+          },
+          "status": {
+            "enum": [
+              "waiting",
+              "offered",
+              "claimed",
+              "lapsed",
+              "left"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "show",
+          "seats",
+          "status",
+          "position",
+          "offered_until",
+          "offered_seats"
+        ],
+        "title": "WaitlistOut",
+        "type": "object"
       }
     }
   },
@@ -4782,7 +5102,7 @@
     },
     "/auth/demo": {
       "post": {
-        "description": "One click, no email: the seeded demo customer, theatre owner (Orbit Cinemas) or staff\n    member (both view-only). The demo customer always has an upcoming and a past booking, and\nwhat earlier visitors booked as them is undone.",
+        "description": "One click, no email: the seeded demo customer, theatre owner (Orbit Cinemas) or staff\n    member (both view-only). The demo customer always has an upcoming and a past booking, and\nwhat earlier visitors booked as them is undone. They're first in line for a sold-out show,\nwith seats on offer to claim (v3).",
         "operationId": "demo_auth_demo_post",
         "requestBody": {
           "content": {
@@ -5283,6 +5603,65 @@
         ]
       }
     },
+    "/films/{slug}/reviews": {
+      "post": {
+        "description": "Rate (1–5) and review a film, once — only with a ticket for it scanned in at the door.",
+        "operationId": "post_review_films__slug__reviews_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "`not_admitted`"
+          },
+          "409": {
+            "description": "`already_reviewed`"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (06 §C)"
+          }
+        },
+        "summary": "Post Review",
+        "tags": [
+          "reviews and waitlist"
+        ]
+      }
+    },
     "/films/{slug}/shows": {
       "get": {
         "operationId": "film_shows_films__slug__shows_get",
@@ -5468,6 +5847,42 @@
         "summary": "My Tickets",
         "tags": [
           "orders"
+        ]
+      }
+    },
+    "/my/waitlist": {
+      "get": {
+        "description": "The caller's places in line for upcoming shows, offers first.",
+        "operationId": "my_waitlist_my_waitlist_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WaitlistOut"
+                  },
+                  "title": "Response My Waitlist My Waitlist Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (06 §C)"
+          }
+        },
+        "summary": "My Waitlist",
+        "tags": [
+          "reviews and waitlist"
         ]
       }
     },
@@ -6876,6 +7291,103 @@
         ]
       }
     },
+    "/shows/{show_id}/waitlist": {
+      "get": {
+        "description": "Can this show be waitlisted now, how many wait, and the caller's own place or offer.",
+        "operationId": "show_waitlist_shows__show_id__waitlist_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "show_id",
+            "required": true,
+            "schema": {
+              "title": "Show Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowWaitlist"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (06 §C)"
+          }
+        },
+        "summary": "Show Waitlist",
+        "tags": [
+          "reviews and waitlist"
+        ]
+      },
+      "post": {
+        "description": "Join a sold-out show's waitlist for N seats (the same place again if already in line).",
+        "operationId": "join_waitlist_shows__show_id__waitlist_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "show_id",
+            "required": true,
+            "schema": {
+              "title": "Show Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JoinWaitlist"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitlistOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "`seats_available` — book on the map instead"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (06 §C)"
+          }
+        },
+        "summary": "Join Waitlist",
+        "tags": [
+          "reviews and waitlist"
+        ]
+      }
+    },
     "/staff/bookings": {
       "get": {
         "description": "Bookings by order id, the 8-character booking ID, or the customer's email (newest 20).\nThe demo staff account finds only demo bookings, masked.",
@@ -7603,6 +8115,91 @@
         "summary": "Get Tickets",
         "tags": [
           "orders"
+        ]
+      }
+    },
+    "/waitlist/{entry_id}": {
+      "delete": {
+        "description": "Step out of line (an offer's seats go to the next person).",
+        "operationId": "leave_waitlist__entry_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (06 §C)"
+          }
+        },
+        "summary": "Leave",
+        "tags": [
+          "reviews and waitlist"
+        ]
+      }
+    },
+    "/waitlist/{entry_id}/claim": {
+      "post": {
+        "description": "Take an offer: its seats become this browser's own hold, with the time the offer has left.",
+        "operationId": "claim_waitlist__entry_id__claim_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Claimed"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "`holding_seats`"
+          },
+          "410": {
+            "description": "`offer_lapsed`"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (06 §C)"
+          }
+        },
+        "summary": "Claim",
+        "tags": [
+          "reviews and waitlist"
         ]
       }
     },

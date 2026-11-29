@@ -277,3 +277,28 @@ async def test_a_show_cancelled_while_waiting_for_the_lock_sells_and_blocks_noth
         assert blocked.status_code == 410, blocked.text
     assert await tickets_for(db, found.show.id, found.all_free[0]) == 0
     assert await db.scalar(select(func.count()).select_from(BlockedSeat)) == 0
+
+
+async def test_suspended_business_cannot_sell_at_the_counter(
+    db_engine: AsyncEngine, db: AsyncSession, db_app: FastAPI
+) -> None:
+    """Viraj, 2026-11-29: a suspended business can't sell at its counter; tickets it already
+    sold still open the door."""
+    await seed(db_engine, now=datetime.now(UTC))
+    found = await orbit_show(db)
+    s1, s2 = found.all_free[:2]
+    url = f"/owner/shows/{found.show.id}/counter-orders"
+    async with tab(db_app) as owner:
+        await orbit_owner(db_app, owner, db)
+        sold = (await owner.post(url, json=sale([s1]))).json()
+        await db.execute(
+            update(Business).where(Business.slug == "orbit-cinemas").values(status="suspended")
+        )
+        await db.commit()
+        refused = await owner.post(url, json=sale([s2]))
+        assert refused.status_code == 403, refused.text
+        assert refused.json()["error"]["code"] == "business_suspended"
+        assert await tickets_for(db, found.show.id, s2) == 0
+        token = sold["tickets"][0]["qr_token"]
+        door = await owner.post("/checkin", json={"token": token, "show_id": str(found.show.id)})
+        assert door.json()["result"] == "valid"

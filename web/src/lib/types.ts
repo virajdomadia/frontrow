@@ -30,6 +30,12 @@ export type TicketOut = S["TicketOut"];
 export type MyTickets = S["MyTickets"];
 export type TicketGroup = S["TicketGroup"];
 
+// v3: reviews + waitlist
+export type MyReview = S["MyReview"];
+export type WaitlistPlace = S["WaitlistOut"];
+export type ShowWaitlist = S["ShowWaitlist"];
+export type Claimed = S["Claimed"];
+
 // Accounts
 export type Me = S["Me"];
 export type BusinessRef = S["BusinessRef"];

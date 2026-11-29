@@ -8,6 +8,7 @@ import { changedSeats, indexLayout, statusOf, tierPalette } from "@/components/s
 import { SeatMap, type SeatLook } from "@/components/seat-map/SeatMap";
 import { useCountdown } from "@/components/seat-map/useCountdown";
 import { useSeatState } from "@/components/seat-map/useSeatState";
+import { WaitlistPanel } from "@/components/waitlist/WaitlistPanel";
 import { ApiRequestError } from "@/lib/api-error";
 import { messageOf, send } from "@/lib/client";
 import { dayParts, rupees, showTime } from "@/lib/format";
@@ -302,6 +303,20 @@ export function BookingView({ show, layout, snapshot: initial }: { show: ShowDet
             </Link>
           </div>
         )}
+        <WaitlistPanel
+          showId={show.id}
+          seats={count ?? 2}
+          offset={offset}
+          onClaimed={(claimed) => {
+            // The offer's seats are this browser's hold now, with the offer's clock.
+            setSelected(claimed.seat_ids);
+            setCount(claimed.seat_ids.length);
+            setAsking(false);
+            setExpiresAt(claimed.expires_at);
+            say(`${claimed.seat_ids.map(nameOf).join(", ")} ${claimed.seat_ids.length === 1 ? "is" : "are"} yours. Proceed to pay before the clock runs out.`, "info");
+            void refresh();
+          }}
+        />
         {short && (
           <p role="status" className="mt-3 rounded-card bg-paper-2 px-4 py-2.5 text-sm text-ink-2">
             Not enough free seats together there. Tap {count! - selected.length} more {count! - selected.length === 1 ? "seat" : "seats"} to make {count}.

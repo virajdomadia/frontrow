@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import QRCode from "qrcode";
 import { CalendarPlus, MapPin, Ticket as TicketIcon } from "lucide-react";
 import { FlowHeader } from "@/components/booking/FlowHeader";
+import { ReviewBox } from "@/components/reviews/ReviewBox";
 import { PrintButton } from "@/components/tickets/PrintButton";
 import { buttonVariants } from "@/components/ui/button";
 import { api, ApiRequestError } from "@/lib/api";
@@ -39,7 +40,7 @@ export default async function TicketsPage({ params }: Props) {
     if (e instanceof ApiRequestError && e.status === 404) notFound();
     throw e;
   }
-  const { order, tickets, emailed } = bundle;
+  const { order, tickets, emailed, review } = bundle;
   const st = order.show;
   const qrs = await Promise.all(tickets.map((t) => qrSvg(t.qr_token)));
   const { weekday, date } = dayParts(st.starts_at);
@@ -97,6 +98,8 @@ export default async function TicketsPage({ params }: Props) {
             <PrintButton />
           </div>
         </div>
+
+        <ReviewBox slug={st.film.slug} title={st.film.title} review={review ?? null} past={past} />
 
         <ol className="grid list-none gap-5 p-0">
           {tickets.map((t, i) => (

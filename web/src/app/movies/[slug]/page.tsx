@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { BookButton } from "@/components/movies/BookButton";
 import { CertBadge, certNote } from "@/components/movies/badges";
+import { FilmReviews } from "@/components/reviews/FilmReviews";
 import { SiteFooter, SiteHeader } from "@/components/site/SiteHeader";
 import { api, ApiRequestError } from "@/lib/api";
 import { duration, rupees } from "@/lib/format";
@@ -163,6 +164,7 @@ export default async function MoviePage({ params }: Props) {
             </ul>
           </section>
         </div>
+        <FilmReviews reviews={film.reviews} />
         <p className="mx-auto w-[min(1240px,100%-32px)] text-sm text-muted-foreground">
           <Link href="/movies" className="underline underline-offset-4">
             ← All movies

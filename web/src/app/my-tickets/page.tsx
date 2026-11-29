@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { SiteFooter, SiteHeader } from "@/components/site/SiteHeader";
+import { MyWaitlist } from "@/components/waitlist/MyWaitlist";
 import { buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { rupees, when } from "@/lib/format";
@@ -14,7 +15,7 @@ export const metadata: Metadata = { title: "My tickets", robots: { index: false 
 /** C11 · My tickets: the signed-in customer's bookings, upcoming first, then what they've already seen. */
 export default async function MyTicketsPage() {
   const me = await requireMe("/my-tickets");
-  const { upcoming, past } = await api("/my/tickets", { auth: true });
+  const [{ upcoming, past }, waitlist] = await Promise.all([api("/my/tickets", { auth: true }), api("/my/waitlist", { auth: true })]);
 
   return (
     <>
@@ -24,6 +25,8 @@ export default async function MyTicketsPage() {
           <p className="text-sm text-muted-foreground">Signed in as {me.email}</p>
           <h1 className="font-cond text-[clamp(44px,6vw,72px)] leading-[.92] font-extrabold uppercase">My tickets</h1>
         </div>
+
+        <MyWaitlist initial={waitlist} />
 
         <section aria-labelledby="upcoming" className="grid gap-4">
           <h2 id="upcoming" className="font-cond text-3xl font-bold uppercase">

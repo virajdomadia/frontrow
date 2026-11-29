@@ -38,7 +38,8 @@ export interface paths {
          * Demo
          * @description One click, no email: the seeded demo customer, theatre owner (Orbit Cinemas) or staff
          *         member (both view-only). The demo customer always has an upcoming and a past booking, and
-         *     what earlier visitors booked as them is undone.
+         *     what earlier visitors booked as them is undone. They're first in line for a sold-out show,
+         *     with seats on offer to claim (v3).
          */
         post: operations["demo_auth_demo_post"];
         delete?: never;
@@ -253,6 +254,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/films/{slug}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Review
+         * @description Rate (1–5) and review a film, once — only with a ticket for it scanned in at the door.
+         */
+        post: operations["post_review_films__slug__reviews_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/films/{slug}/shows": {
         parameters: {
             query?: never;
@@ -313,6 +334,26 @@ export interface paths {
         };
         /** My Tickets */
         get: operations["my_tickets_my_tickets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/my/waitlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Waitlist
+         * @description The caller's places in line for upcoming shows, offers first.
+         */
+        get: operations["my_waitlist_my_waitlist_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -809,6 +850,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/shows/{show_id}/waitlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show Waitlist
+         * @description Can this show be waitlisted now, how many wait, and the caller's own place or offer.
+         */
+        get: operations["show_waitlist_shows__show_id__waitlist_get"];
+        put?: never;
+        /**
+         * Join Waitlist
+         * @description Join a sold-out show's waitlist for N seats (the same place again if already in line).
+         */
+        post: operations["join_waitlist_shows__show_id__waitlist_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/staff/bookings": {
         parameters: {
             query?: never;
@@ -1083,6 +1148,46 @@ export interface paths {
         get: operations["get_tickets_tickets__order_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/waitlist/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Leave
+         * @description Step out of line (an offer's seats go to the next person).
+         */
+        delete: operations["leave_waitlist__entry_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/waitlist/{entry_id}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim
+         * @description Take an offer: its seats become this browser's own hold, with the time the offer has left.
+         */
+        post: operations["claim_waitlist__entry_id__claim_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1416,6 +1521,21 @@ export interface components {
             /** Shows */
             shows: components["schemas"]["ShowSlot"][];
         };
+        /** Claimed */
+        Claimed: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Seat Ids */
+            seat_ids: string[];
+            /**
+             * Show Id
+             * Format: uuid
+             */
+            show_id: string;
+        };
         /** CodeRequest */
         CodeRequest: {
             /**
@@ -1591,6 +1711,7 @@ export interface components {
              * Format: date
              */
             release_date: string;
+            reviews: components["schemas"]["FilmReviews"];
             /**
              * Runtime Min
              * @description Minutes; null = not announced yet.
@@ -1695,6 +1816,16 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** FilmReviews */
+        FilmReviews: {
+            /** @description Null until a film has a rating. */
+            rating: components["schemas"]["Rating"] | null;
+            /**
+             * Reviews
+             * @description The latest few, newest first.
+             */
+            reviews: components["schemas"]["ReviewOut"][];
+        };
         /** FilmShows */
         FilmShows: {
             /** Cinemas */
@@ -1794,6 +1925,11 @@ export interface components {
             coming_soon: components["schemas"]["FilmCard"][];
             /** Now Showing */
             now_showing: components["schemas"]["FilmCard"][];
+        };
+        /** JoinWaitlist */
+        JoinWaitlist: {
+            /** Seats */
+            seats: number;
         };
         /** Layout */
         Layout: {
@@ -1943,6 +2079,21 @@ export interface components {
             is_staff: boolean;
             /** Name */
             name: string;
+        };
+        /** MyReview */
+        MyReview: {
+            /**
+             * Can Review
+             * @description A ticket on this order was scanned in, not reviewed yet.
+             */
+            can_review: boolean;
+            /** @description The customer's review of this film, if any. */
+            mine: components["schemas"]["ReviewOut"] | null;
+            /**
+             * Removed Reason
+             * @description Why staff removed it (only the author sees this).
+             */
+            removed_reason?: string | null;
         };
         /** MyTickets */
         MyTickets: {
@@ -2414,6 +2565,21 @@ export interface components {
             /** Tickets */
             tickets: number;
         };
+        /** Rating */
+        Rating: {
+            /**
+             * Average
+             * @description Out of 5, one decimal.
+             */
+            average: number;
+            /** Count */
+            count: number;
+            /**
+             * Liked Pct
+             * @description Share of ratings that are 4 or 5 stars.
+             */
+            liked_pct: number;
+        };
         /** RecentOrder */
         RecentOrder: {
             /**
@@ -2493,6 +2659,35 @@ export interface components {
              * @description Why, on a decline.
              */
             reply?: string | null;
+        };
+        /** ReviewIn */
+        ReviewIn: {
+            /** Body */
+            body?: string | null;
+            /** Rating */
+            rating: number;
+        };
+        /** ReviewOut */
+        ReviewOut: {
+            /**
+             * Author
+             * @description "Ananya I." — first name and an initial.
+             */
+            author: string;
+            /** Body */
+            body: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Rating */
+            rating: number;
         };
         /** ScreenIn */
         ScreenIn: {
@@ -2694,6 +2889,17 @@ export interface components {
             starts_at: string;
             /** Tiers */
             tiers: components["schemas"]["TierPrice"][];
+        };
+        /** ShowWaitlist */
+        ShowWaitlist: {
+            /**
+             * Can Join
+             * @description Every free seat is sold, blocked or held right now.
+             */
+            can_join: boolean;
+            mine: components["schemas"]["WaitlistOut"] | null;
+            /** Waiting */
+            waiting: number;
         };
         /**
          * StaffActionOut
@@ -3026,6 +3232,8 @@ export interface components {
              */
             emailed: boolean;
             order: components["schemas"]["Order"];
+            /** @description The customer's review (A1). */
+            review?: components["schemas"]["MyReview"] | null;
             /** Tickets */
             tickets: components["schemas"]["TicketOut"][];
         };
@@ -3145,6 +3353,34 @@ export interface components {
             language: string;
             /** Show Count */
             show_count: number;
+        };
+        /** WaitlistOut */
+        WaitlistOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Offered Seats
+             * @description Seat labels on offer ("G9"), while offered.
+             */
+            offered_seats: string[];
+            /** Offered Until */
+            offered_until: string | null;
+            /**
+             * Position
+             * @description 1 = next in line; null unless waiting.
+             */
+            position: number | null;
+            /** Seats */
+            seats: number;
+            show: components["schemas"]["OrderShow"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "waiting" | "offered" | "claimed" | "lapsed" | "left";
         };
     };
     responses: never;
@@ -3620,6 +3856,55 @@ export interface operations {
             };
         };
     };
+    post_review_films__slug__reviews_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewOut"];
+                };
+            };
+            /** @description `not_admitted` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `already_reviewed` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error envelope (06 §C) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
     film_shows_films__slug__shows_get: {
         parameters: {
             query?: {
@@ -3730,6 +4015,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MyTickets"];
+                };
+            };
+            /** @description Error envelope (06 §C) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    my_waitlist_my_waitlist_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WaitlistOut"][];
                 };
             };
             /** @description Error envelope (06 §C) */
@@ -4810,6 +5124,79 @@ export interface operations {
             };
         };
     };
+    show_waitlist_shows__show_id__waitlist_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                show_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowWaitlist"];
+                };
+            };
+            /** @description Error envelope (06 §C) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    join_waitlist_shows__show_id__waitlist_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                show_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JoinWaitlist"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WaitlistOut"];
+                };
+            };
+            /** @description `seats_available` — book on the map instead */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error envelope (06 §C) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
     find_bookings_staff_bookings_get: {
         parameters: {
             query: {
@@ -5304,6 +5691,80 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TicketBundle"];
                 };
+            };
+            /** @description Error envelope (06 §C) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    leave_waitlist__entry_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error envelope (06 §C) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    claim_waitlist__entry_id__claim_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Claimed"];
+                };
+            };
+            /** @description `holding_seats` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `offer_lapsed` */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error envelope (06 §C) */
             default: {
