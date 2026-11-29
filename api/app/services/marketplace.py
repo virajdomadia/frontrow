@@ -55,6 +55,8 @@ async def _ranked(db: AsyncSession, since: datetime, *cols) -> list[Ranked]:  # 
 
 
 async def compute(db: AsyncSession, period: str, now: datetime) -> Marketplace:
+    # shortcut: scans the period's orders (no index on paid_at), once a minute at most thanks to
+    # the cache; add an index on (status, paid_at) when orders reach the hundreds of thousands.
     since = since_of(period, now)
     paid = (Order.status == OrderStatus.PAID, Order.paid_at >= since)
     orders, sales, fee, counter = (
