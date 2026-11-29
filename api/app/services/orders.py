@@ -56,6 +56,7 @@ PAY_WINDOW = timedelta(minutes=15)
 SEAT_SOLD = "seat_sold"
 SEAT_UNAVAILABLE = "seat_unavailable"  # the cinema blocked it while the customer paid (L3)
 SHOW_CANCELLED = "show_cancelled"  # the cinema cancelled the show (L5)
+SUPPORT = "support"  # Frontrow staff refunded it for the customer (L7)
 CASH_REFUND = "cash"  # a counter sale's refund is cash handed back at the box office (L5)
 
 OnPaid = Callable[[Order], Awaitable[None]]
@@ -223,6 +224,12 @@ async def seats_out(db: AsyncSession, order: Order, screen: Screen) -> list[Orde
     ]
 
 
+def for_update(where):  # type: ignore[no-untyped-def]
+    """SELECT … FOR UPDATE that re-reads the row: an Order this session already holds would
+    otherwise keep its stale fields (a second refund call saw `paid` and refunded twice)."""
+    return select(Order).where(where).with_for_update().execution_options(populate_existing=True)
+
+
 async def settle_refund(db: AsyncSession, gateway: Gateway, order: Order) -> None:
     """Retry a refund the gateway didn't take the first time — under the order's row lock, so
     two readers (or a reader and a cancel) never ask the gateway twice."""
@@ -232,7 +239,7 @@ async def settle_refund(db: AsyncSession, gateway: Gateway, order: Order) -> Non
         and order.razorpay_payment_id
     ):
         return
-    locked = await db.scalar(select(Order).where(Order.id == order.id).with_for_update())
+    locked = await db.scalar(for_update(Order.id == order.id))
     if locked is not None and locked.refund_id is None and locked.razorpay_payment_id:
         locked.refund_id = await gateway.refund(locked.razorpay_payment_id, locked.total_paise)
     await db.commit()
@@ -251,7 +258,7 @@ async def refund_order(
        fails leaves `refund_id` empty ("refund in progress"), retried by the next call or read;
        `Gateway.refund` itself adopts a refund Razorpay already has, so a retry after a lost
        answer can't refund twice."""
-    order = await db.scalar(select(Order).where(Order.id == order_id).with_for_update())
+    order = await db.scalar(for_update(Order.id == order_id))
     if order is None:
         raise ApiError("not_found", "No such order")
     if order.status == OrderStatus.PAID:
@@ -342,7 +349,7 @@ async def confirm(
     """Turn a captured payment into tickets — or a refund when a seat went to someone else.
     Safe to call any number of times, from any path, concurrently. `on_paid` runs once, after
     the commit, on the call that actually sold the seats (the ticket email)."""
-    order = await db.scalar(select(Order).where(Order.id == order_id).with_for_update())
+    order = await db.scalar(for_update(Order.id == order_id))
     if order is None:
         raise ApiError("not_found", "No such order")
     if order.status in (OrderStatus.PAID, OrderStatus.REFUNDED):
@@ -400,9 +407,7 @@ async def confirm(
 
 
 async def mark_failed(db: AsyncSession, razorpay_order_id: str) -> None:
-    order = await db.scalar(
-        select(Order).where(Order.razorpay_order_id == razorpay_order_id).with_for_update()
-    )
+    order = await db.scalar(for_update(Order.razorpay_order_id == razorpay_order_id))
     if order is not None and order.status == OrderStatus.PENDING:
         order.status = OrderStatus.FAILED
     await db.commit()

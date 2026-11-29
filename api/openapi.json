@@ -2969,6 +2969,22 @@
         "title": "RecentOrder",
         "type": "object"
       },
+      "RefundIn": {
+        "properties": {
+          "reason": {
+            "description": "Why: kept in the audit log, not emailed.",
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "RefundIn",
+        "type": "object"
+      },
       "RegisterBusiness": {
         "description": "A signed-in customer registering a business on top of their account.",
         "properties": {
@@ -3520,6 +3536,209 @@
         "title": "ShowSlot",
         "type": "object"
       },
+      "StaffActionOut": {
+        "description": "One line of the staff audit log (L7).",
+        "properties": {
+          "action": {
+            "enum": [
+              "approve",
+              "reject",
+              "suspend",
+              "reinstate",
+              "refund",
+              "resend"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "staff": {
+            "description": "Who did it; initials for the demo staff account.",
+            "title": "Staff",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "note",
+          "staff",
+          "at"
+        ],
+        "title": "StaffActionOut",
+        "type": "object"
+      },
+      "StaffBooking": {
+        "description": "One order as support sees it (L7): seats and scans, payment, refund, emails, history.\nFor the demo staff account the customer is masked and the payment id left out.",
+        "properties": {
+          "booking_id": {
+            "description": "The 8-character ID on the ticket, e.g. \"3F9A1C2B\".",
+            "title": "Booking Id",
+            "type": "string"
+          },
+          "channel": {
+            "enum": [
+              "online",
+              "counter"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "customer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Customer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None for a counter sale."
+          },
+          "emails": {
+            "items": {
+              "$ref": "#/components/schemas/StaffEmail"
+            },
+            "title": "Emails",
+            "type": "array"
+          },
+          "fee_paise": {
+            "title": "Fee Paise",
+            "type": "integer"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/StaffActionOut"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
+          },
+          "payment_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Id"
+          },
+          "payment_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Method"
+          },
+          "refund_pending": {
+            "title": "Refund Pending",
+            "type": "boolean"
+          },
+          "refund_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refund Reason"
+          },
+          "seats": {
+            "items": {
+              "$ref": "#/components/schemas/StaffSeat"
+            },
+            "title": "Seats",
+            "type": "array"
+          },
+          "show": {
+            "$ref": "#/components/schemas/OrderShow"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "paid",
+              "expired",
+              "refunded",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "subtotal_paise": {
+            "title": "Subtotal Paise",
+            "type": "integer"
+          },
+          "total_paise": {
+            "title": "Total Paise",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "booking_id",
+          "status",
+          "channel",
+          "created_at",
+          "paid_at",
+          "customer",
+          "show",
+          "seats",
+          "subtotal_paise",
+          "fee_paise",
+          "total_paise",
+          "payment_method",
+          "payment_id",
+          "refund_reason",
+          "refund_pending",
+          "emails",
+          "history"
+        ],
+        "title": "StaffBooking",
+        "type": "object"
+      },
       "StaffBusiness": {
         "properties": {
           "cinemas": {
@@ -3533,6 +3752,15 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "history": {
+            "default": [],
+            "description": "Staff decisions, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/StaffActionOut"
+            },
+            "title": "History",
+            "type": "array"
           },
           "id": {
             "format": "uuid",
@@ -3691,6 +3919,38 @@
           "films"
         ],
         "title": "StaffCounts",
+        "type": "object"
+      },
+      "StaffEmail": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "sent",
+              "failed",
+              "not_sent",
+              "logged",
+              "skipped"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "status",
+          "at"
+        ],
+        "title": "StaffEmail",
         "type": "object"
       },
       "StaffFilm": {
@@ -3936,6 +4196,33 @@
           "created_at"
         ],
         "title": "StaffFilmRequest",
+        "type": "object"
+      },
+      "StaffSeat": {
+        "properties": {
+          "checked_in_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was scanned in at the door.",
+            "title": "Checked In At"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "checked_in_at"
+        ],
+        "title": "StaffSeat",
         "type": "object"
       },
       "StallsBalconyKnobs": {
@@ -6456,6 +6743,54 @@
         ]
       }
     },
+    "/staff/bookings": {
+      "get": {
+        "description": "Bookings by order id, the 8-character booking ID, or the customer's email (newest 20).\nThe demo staff account finds only demo bookings, masked.",
+        "operationId": "find_bookings_staff_bookings_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StaffBooking"
+                  },
+                  "title": "Response Find Bookings Staff Bookings Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (06 §C)"
+          }
+        },
+        "summary": "Find Bookings",
+        "tags": [
+          "frontrow staff"
+        ]
+      }
+    },
     "/staff/businesses": {
       "get": {
         "operationId": "businesses_staff_businesses_get",
@@ -6873,6 +7208,102 @@
           }
         },
         "summary": "Edit Film",
+        "tags": [
+          "frontrow staff"
+        ]
+      }
+    },
+    "/staff/orders/{order_id}/refund": {
+      "post": {
+        "description": "Refund a paid online booking in full, once (409 when already refunded, a ticket was\nscanned in, or it's a counter sale). The seats go back on sale; the customer is emailed.",
+        "operationId": "refund_order_staff_orders__order_id__refund_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffBooking"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (06 §C)"
+          }
+        },
+        "summary": "Refund Order",
+        "tags": [
+          "frontrow staff"
+        ]
+      }
+    },
+    "/staff/orders/{order_id}/resend": {
+      "post": {
+        "description": "Email the M-ticket link again (through the outbox: the status shows in `emails`).",
+        "operationId": "resend_ticket_staff_orders__order_id__resend_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffBooking"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (06 §C)"
+          }
+        },
+        "summary": "Resend Ticket",
         "tags": [
           "frontrow staff"
         ]

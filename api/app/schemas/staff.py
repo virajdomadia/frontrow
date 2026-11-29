@@ -1,4 +1,5 @@
-"""Frontrow staff contract (06 §C 🛠, R11): the film catalogue, film requests, approvals."""
+"""Frontrow staff contract (06 §C 🛠, R11): the film catalogue, film requests, approvals; v2:
+suspension (L6) and customer support with its audit log (L7)."""
 
 from datetime import date, datetime
 from typing import Annotated, Literal
@@ -9,6 +10,7 @@ from pydantic import Field, field_validator
 from app.schemas import ApiModel
 from app.schemas.auth import BusinessStatus
 from app.schemas.catalog import CastMember, Cert, FilmCard, FilmStatus
+from app.schemas.orders import Customer, OrderShow
 from app.schemas.owner import FilmRef
 
 # Posters come from the bundled CC library (uploads are out of scope in v1).
@@ -87,6 +89,15 @@ class StaffCinema(ApiModel):
     seats: int
 
 
+class StaffActionOut(ApiModel):
+    """One line of the staff audit log (L7)."""
+
+    action: Literal["approve", "reject", "suspend", "reinstate", "refund", "resend"]
+    note: str | None
+    staff: str = Field(description="Who did it; initials for the demo staff account.")
+    at: datetime
+
+
 class StaffBusiness(ApiModel):
     id: UUID
     name: str
@@ -99,6 +110,7 @@ class StaffBusiness(ApiModel):
     owners: list[Person]
     cinemas: list[StaffCinema]
     scheduled_shows: int
+    history: list[StaffActionOut] = Field(default=[], description="Staff decisions, oldest first.")
 
 
 class BusinessDecision(ApiModel):
@@ -117,6 +129,9 @@ class StaffCounts(ApiModel):
     films: int
 
 
+EmailStatus = Literal["queued", "sent", "failed", "not_sent", "logged", "skipped"]
+
+
 class OutboxItem(ApiModel):
     """One customer email (L5): what was or would have been sent, and why it was or wasn't."""
 
@@ -125,8 +140,49 @@ class OutboxItem(ApiModel):
     subject: str
     body: str
     kind: str
-    status: Literal["queued", "sent", "failed", "not_sent", "logged", "skipped"]
+    status: EmailStatus
     error: str | None
     order_id: UUID | None
     created_at: datetime
     sent_at: datetime | None
+
+
+class StaffSeat(ApiModel):
+    label: str
+    checked_in_at: datetime | None = Field(description="When it was scanned in at the door.")
+
+
+class StaffEmail(ApiModel):
+    kind: str
+    status: EmailStatus
+    at: datetime
+
+
+class StaffBooking(ApiModel):
+    """One order as support sees it (L7): seats and scans, payment, refund, emails, history.
+    For the demo staff account the customer is masked and the payment id left out."""
+
+    id: UUID
+    booking_id: str = Field(description='The 8-character ID on the ticket, e.g. "3F9A1C2B".')
+    status: Literal["pending", "paid", "expired", "refunded", "failed"]
+    channel: Literal["online", "counter"]
+    created_at: datetime
+    paid_at: datetime | None
+    customer: Customer | None = Field(description="None for a counter sale.")
+    show: OrderShow
+    seats: list[StaffSeat]
+    subtotal_paise: int
+    fee_paise: int
+    total_paise: int
+    payment_method: str | None
+    payment_id: str | None
+    refund_reason: str | None
+    refund_pending: bool
+    emails: list[StaffEmail]
+    history: list[StaffActionOut]
+
+
+class RefundIn(ApiModel):
+    reason: str = Field(
+        min_length=3, max_length=300, description="Why: kept in the audit log, not emailed."
+    )

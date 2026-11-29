@@ -8,7 +8,7 @@ from app.models.auth import Session, User
 from app.models.base import Base
 from app.models.business import Business, BusinessMember, Cinema, Screen, Seat
 from app.models.films import Film, FilmRequest
-from app.models.orders import EmailOutbox, Order, OrderSeat, Ticket, WebhookEvent
+from app.models.orders import EmailOutbox, Order, OrderSeat, StaffAction, Ticket, WebhookEvent
 from app.models.shows import BlockedSeat, Show, ShowPrice, ShowSchedule
 
 __all__ = [
@@ -28,6 +28,7 @@ __all__ = [
     "Show",
     "ShowPrice",
     "ShowSchedule",
+    "StaffAction",
     "Ticket",
     "User",
     "WebhookEvent",
