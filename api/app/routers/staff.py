@@ -5,23 +5,28 @@ details masked and their request notes left out — anyone on the internet can o
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
+from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
 from app.models import EmailOutbox
+from app.redis import optional_redis
 from app.schemas.staff import (
     BusinessDecision,
     FilmIn,
     OutboxItem,
+    RefundIn,
     RequestDecision,
+    StaffBooking,
     StaffBusiness,
     StaffCounts,
     StaffFilm,
     StaffFilmRequest,
 )
 from app.services import staff as svc
+from app.services import support
 from app.services.auth import (
     Auth,
     initials,
@@ -31,6 +36,8 @@ from app.services.auth import (
     require_staff,
     require_staff_writer,
 )
+from app.services.mail import mailer_for
+from app.services.payments import gateway_for
 
 router = APIRouter(prefix="/staff", tags=["frontrow staff"])
 
@@ -113,6 +120,8 @@ async def businesses(
             b.phone = mask_phone(b.phone)
             for p in b.owners:
                 p.name, p.email = initials(p.name), mask_email(p.email)
+            for h in b.history:
+                h.staff = initials(h.staff)
     return out
 
 
@@ -122,7 +131,7 @@ async def decide_business(
 ) -> StaffBusiness:
     """Approve (their shows go public), reject with a reason, suspend a verified business with
     a reason (its shows hide; tickets sold still work) or reinstate it."""
-    return await svc.decide_business(db, business_id, body, _now(response))
+    return await svc.decide_business(db, staff.user, business_id, body, _now(response))
 
 
 @router.get("/outbox", response_model=list[OutboxItem])
@@ -147,3 +156,45 @@ async def email_outbox(response: Response, db: Db, staff: Reader) -> list[Outbox
         )
         for r in rows
     ]
+
+
+# --- L7: customer support (every change audited in staff_actions) --------------------------------
+
+
+@router.get("/bookings", response_model=list[StaffBooking])
+async def find_bookings(
+    response: Response, db: Db, staff: Reader, q: Annotated[str, Query(max_length=200)]
+) -> list[StaffBooking]:
+    """Bookings by order id, the 8-character booking ID, or the customer's email (newest 20).
+    The demo staff account finds only demo bookings, masked."""
+    _now(response)
+    return await support.find(db, q, demo=is_demo(staff.user))
+
+
+@router.post("/orders/{order_id}/resend", response_model=StaffBooking)
+async def resend_ticket(
+    order_id: str, request: Request, response: Response, db: Db, staff: Writer
+) -> StaffBooking:
+    """Email the M-ticket link again (through the outbox: the status shows in `emails`)."""
+    return await support.resend(
+        db, mailer_for(request.app), staff.user, order_id,
+        web_url=request.app.state.settings.web_url, now=_now(response),
+    )  # fmt: skip
+
+
+@router.post("/orders/{order_id}/refund", response_model=StaffBooking)
+async def refund_order(
+    order_id: str,
+    body: RefundIn,
+    request: Request,
+    response: Response,
+    db: Db,
+    staff: Writer,
+    redis: Annotated[Redis | None, Depends(optional_redis)],
+) -> StaffBooking:
+    """Refund a paid online booking in full, once (409 when already refunded, a ticket was
+    scanned in, or it's a counter sale). The seats go back on sale; the customer is emailed."""
+    return await support.refund(
+        db, redis, gateway_for(request.app), mailer_for(request.app), staff.user, order_id,
+        body.reason.strip(), web_url=request.app.state.settings.web_url, now=_now(response),
+    )  # fmt: skip

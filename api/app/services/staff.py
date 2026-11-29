@@ -11,7 +11,17 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import ApiError
-from app.models import Business, BusinessMember, Cinema, Film, FilmRequest, Screen, Show, User
+from app.models import (
+    Business,
+    BusinessMember,
+    Cinema,
+    Film,
+    FilmRequest,
+    Screen,
+    Show,
+    StaffAction,
+    User,
+)
 from app.models.enums import BusinessStatus, Cert, FilmStatus, RequestStatus, ShowStatus
 from app.schemas.catalog import CastMember
 from app.schemas.owner import FilmRef
@@ -20,6 +30,7 @@ from app.schemas.staff import (
     FilmIn,
     Person,
     RequestDecision,
+    StaffActionOut,
     StaffBusiness,
     StaffBusinessRef,
     StaffCinema,
@@ -30,6 +41,7 @@ from app.schemas.staff import (
 from app.services.auth import slugify
 from app.services.catalog import card
 from app.services.shows import parse_id
+from app.services.support import history
 
 
 async def counts(db: AsyncSession) -> StaffCounts:
@@ -260,6 +272,9 @@ async def list_businesses(
             )
         ).tuples()
     }
+    decisions: dict[uuid.UUID | None, list[StaffActionOut]] = defaultdict(list)
+    for bid, line in await history(db, demo=False, business_ids=ids):
+        decisions[bid].append(line)
     return [
         StaffBusiness(
             id=b.id,
@@ -273,13 +288,14 @@ async def list_businesses(
             owners=owners[b.id],
             cinemas=cinemas[b.id],
             scheduled_shows=shows.get(b.id, 0),
+            history=decisions[b.id],
         )
         for b in businesses
     ]
 
 
 async def decide_business(
-    db: AsyncSession, business_id: str, body: BusinessDecision, now: datetime
+    db: AsyncSession, staff: User, business_id: str, body: BusinessDecision, now: datetime
 ) -> StaffBusiness:
     business = await db.get(Business, parse_id(business_id, "business"))
     if business is None:
@@ -310,5 +326,11 @@ async def decide_business(
         else:
             business.status = BusinessStatus.REJECTED
             business.verified_at = None
+    db.add(
+        StaffAction(
+            staff_id=staff.id, action=body.action, business_id=business.id,
+            note=business.review_note if body.action in ("reject", "suspend") else None,
+        )
+    )  # fmt: skip
     await db.commit()
     return next(b for b in await list_businesses(db, None, now) if b.id == business.id)

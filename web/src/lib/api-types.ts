@@ -809,6 +809,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/staff/bookings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find Bookings
+         * @description Bookings by order id, the 8-character booking ID, or the customer's email (newest 20).
+         *     The demo staff account finds only demo bookings, masked.
+         */
+        get: operations["find_bookings_staff_bookings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/staff/businesses": {
         parameters: {
             query?: never;
@@ -941,6 +962,47 @@ export interface paths {
          * @description Edit details or move the status on (coming soon → now showing → ended).
          */
         patch: operations["edit_film_staff_films__film_id__patch"];
+        trace?: never;
+    };
+    "/staff/orders/{order_id}/refund": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refund Order
+         * @description Refund a paid online booking in full, once (409 when already refunded, a ticket was
+         *     scanned in, or it's a counter sale). The seats go back on sale; the customer is emailed.
+         */
+        post: operations["refund_order_staff_orders__order_id__refund_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/staff/orders/{order_id}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resend Ticket
+         * @description Email the M-ticket link again (through the outbox: the status shows in `emails`).
+         */
+        post: operations["resend_ticket_staff_orders__order_id__resend_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/staff/outbox": {
@@ -2266,6 +2328,14 @@ export interface components {
              */
             starts_at: string;
         };
+        /** RefundIn */
+        RefundIn: {
+            /**
+             * Reason
+             * @description Why: kept in the audit log, not emailed.
+             */
+            reason: string;
+        };
         /**
          * RegisterBusiness
          * @description A signed-in customer registering a business on top of their account.
@@ -2495,6 +2565,86 @@ export interface components {
             /** Tiers */
             tiers: components["schemas"]["TierPrice"][];
         };
+        /**
+         * StaffActionOut
+         * @description One line of the staff audit log (L7).
+         */
+        StaffActionOut: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "approve" | "reject" | "suspend" | "reinstate" | "refund" | "resend";
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Note */
+            note: string | null;
+            /**
+             * Staff
+             * @description Who did it; initials for the demo staff account.
+             */
+            staff: string;
+        };
+        /**
+         * StaffBooking
+         * @description One order as support sees it (L7): seats and scans, payment, refund, emails, history.
+         *     For the demo staff account the customer is masked and the payment id left out.
+         */
+        StaffBooking: {
+            /**
+             * Booking Id
+             * @description The 8-character ID on the ticket, e.g. "3F9A1C2B".
+             */
+            booking_id: string;
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "online" | "counter";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** @description None for a counter sale. */
+            customer: components["schemas"]["Customer"] | null;
+            /** Emails */
+            emails: components["schemas"]["StaffEmail"][];
+            /** Fee Paise */
+            fee_paise: number;
+            /** History */
+            history: components["schemas"]["StaffActionOut"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Paid At */
+            paid_at: string | null;
+            /** Payment Id */
+            payment_id: string | null;
+            /** Payment Method */
+            payment_method: string | null;
+            /** Refund Pending */
+            refund_pending: boolean;
+            /** Refund Reason */
+            refund_reason: string | null;
+            /** Seats */
+            seats: components["schemas"]["StaffSeat"][];
+            show: components["schemas"]["OrderShow"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "paid" | "expired" | "refunded" | "failed";
+            /** Subtotal Paise */
+            subtotal_paise: number;
+            /** Total Paise */
+            total_paise: number;
+        };
         /** StaffBusiness */
         StaffBusiness: {
             /** Cinemas */
@@ -2504,6 +2654,12 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * History
+             * @description Staff decisions, oldest first.
+             * @default []
+             */
+            history: components["schemas"]["StaffActionOut"][];
             /**
              * Id
              * Format: uuid
@@ -2565,6 +2721,21 @@ export interface components {
             open_requests: number;
             /** Pending Businesses */
             pending_businesses: number;
+        };
+        /** StaffEmail */
+        StaffEmail: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Kind */
+            kind: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "sent" | "failed" | "not_sent" | "logged" | "skipped";
         };
         /** StaffFilm */
         StaffFilm: {
@@ -2659,6 +2830,16 @@ export interface components {
             status: "open" | "added" | "declined";
             /** Title */
             title: string;
+        };
+        /** StaffSeat */
+        StaffSeat: {
+            /**
+             * Checked In At
+             * @description When it was scanned in at the door.
+             */
+            checked_in_at: string | null;
+            /** Label */
+            label: string;
         };
         /**
          * StallsBalconyKnobs
@@ -4493,6 +4674,37 @@ export interface operations {
             };
         };
     };
+    find_bookings_staff_bookings_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffBooking"][];
+                };
+            };
+            /** @description Error envelope (06 §C) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
     businesses_staff_businesses_get: {
         parameters: {
             query?: {
@@ -4769,6 +4981,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StaffFilm"];
+                };
+            };
+            /** @description Error envelope (06 §C) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    refund_order_staff_orders__order_id__refund_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefundIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffBooking"];
+                };
+            };
+            /** @description Error envelope (06 §C) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    resend_ticket_staff_orders__order_id__resend_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffBooking"];
                 };
             };
             /** @description Error envelope (06 §C) */

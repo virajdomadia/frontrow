@@ -130,6 +130,12 @@ class EmailOutbox(UuidMixin, CreatedMixin, Base):
             unique=True,
             postgresql_where=text("kind = 'show_cancelled'"),
         ),  # fmt: skip
+        Index(
+            "uq_email_outbox_refunded_order",
+            "order_id",
+            unique=True,
+            postgresql_where=text("kind = 'refunded'"),
+        ),  # fmt: skip
         CheckConstraint(
             "status in ('queued', 'sent', 'failed', 'not_sent', 'logged', 'skipped')",
             name="status",
@@ -144,3 +150,24 @@ class EmailOutbox(UuidMixin, CreatedMixin, Base):
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="queued")
     error: Mapped[str | None] = mapped_column(Text)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class StaffAction(UuidMixin, CreatedMixin, Base):
+    """The staff audit log (L7): who refunded an order, resent a ticket or decided a business,
+    and why. Written in the same transaction as the change it records."""
+
+    __tablename__ = "staff_actions"
+    __table_args__ = (
+        Index("ix_staff_actions_order_id", "order_id"),
+        Index("ix_staff_actions_business_id", "business_id"),
+    )
+
+    staff_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    action: Mapped[str] = mapped_column(Text, nullable=False)
+    order_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"))
+    business_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("businesses.id", ondelete="CASCADE")
+    )
+    note: Mapped[str | None] = mapped_column(Text)
