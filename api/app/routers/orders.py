@@ -22,7 +22,7 @@ from app.models.enums import OrderStatus
 from app.redis import optional_redis, require_redis
 from app.schemas.orders import CreateOrder, MyTickets, TicketBundle, VerifyPayment
 from app.schemas.orders import Order as OrderOut
-from app.services import boxoffice
+from app.services import boxoffice, reviews
 from app.services import orders as svc
 from app.services.auth import Auth, holder_of, is_demo, require_auth
 from app.services.mail import mailer_for, ticket_mail
@@ -282,6 +282,7 @@ async def get_tickets(
         db, request.app.state.settings, pay, order_id, user=auth.user, now=datetime.now(UTC)
     )
     bundle.emailed = mailer_for(request.app) is not None and not _no_mail(auth.user)
+    bundle.review = await reviews.mine(db, bundle.order.show.film.slug, auth.user, bundle.order.id)
     return bundle
 
 

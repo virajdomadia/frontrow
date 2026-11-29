@@ -49,6 +49,7 @@ BOOKER_DOMAIN = "@bookers.frontrow.demo"
 _LOCK = 72_011_402  # pg advisory lock id for materialisation
 # A film whose runtime isn't announced yet still has to occupy its screen for a known time.
 PLANNING_RUNTIME_MIN = 180
+KEEP_SEEDED = timedelta(days=35)
 
 
 def ist_today(now: datetime) -> date:
@@ -146,12 +147,14 @@ async def materialise(db: AsyncSession, *, now: datetime) -> int:
             start = max(start, schedule.materialised_until + timedelta(days=1))
         created += await materialise_schedule(db, schedule, start, target, now=now, bookers=bookers)
         schedule.materialised_until = target
-    # Seeded sales for shows over two days ago have done their job; drop them so the free
-    # database doesn't grow by a few thousand rows a day. Real customers' orders are untouched.
+    # Seeded sales are kept five weeks for the owner's reports and payouts (v3), then dropped so
+    # the free database stays small; the seed's history (`hist-`) stays. Real customers' orders
+    # are untouched.
     await db.execute(
         delete(Order).where(
             Order.user_id.in_(select(User.id).where(User.email.like(f"%{BOOKER_DOMAIN}"))),
-            Order.show_id.in_(select(Show.id).where(Show.ends_at < now - timedelta(days=2))),
+            Order.show_id.in_(select(Show.id).where(Show.ends_at < now - KEEP_SEEDED)),
+            Order.sid.not_like("hist-%"),
         )
     )
     await db.commit()
@@ -244,6 +247,7 @@ class _Batch:
     """Paid orders for one show, inserted in three bulk statements."""
 
     show_id: uuid.UUID
+    sid: str = "seed"  # "hist" for the seed's past shows, which are never cleaned up
 
     def __post_init__(self) -> None:
         self.orders: list[dict[str, Any]] = []
@@ -264,7 +268,7 @@ class _Batch:
             {
                 "id": order_id,
                 "user_id": user_id,
-                "sid": f"seed-{order_id.hex[:12]}",
+                "sid": f"{self.sid}-{order_id.hex[:12]}",
                 "show_id": self.show_id,
                 "status": OrderStatus.PAID,
                 "subtotal_paise": price * len(seat_ids),
@@ -303,6 +307,7 @@ async def sell_scattered(
     *,
     now: datetime | None = None,
     reserved: frozenset[str] = frozenset(),
+    sid: str = "seed",
 ) -> int:
     """Paid orders of 1–4 adjacent seats until `fill` of the screen is sold, at least one seat
     left free. Pass 1 takes runs with gaps between them; later passes fill what's left, so a
@@ -324,8 +329,21 @@ async def sell_scattered(
                     run.append(s["id"])
             if run:
                 remaining.append((section["tier"], run))
-    rng.shuffle(remaining)
-    batch = _Batch(show_id)
+    # Good seats go first (the middle of the hall, two-thirds back), with noise so halls differ:
+    # the owner's seat heatmap (A5) reads that order back from `paid_at`.
+    ys = [s["y"] for sec in screen.layout["sections"] for r in sec["rows"] for s in r["seats"]]
+    xs = [s["x"] for sec in screen.layout["sections"] for r in sec["rows"] for s in r["seats"]]
+    spot_y, spot_x = min(ys) + 0.7 * (max(ys) - min(ys)), (min(xs) + max(xs)) / 2
+    span = max(max(ys) - min(ys), max(xs) - min(xs), 1)
+    where = {s["id"]: (s["x"], s["y"]) for sec in screen.layout["sections"] for r in sec["rows"]
+             for s in r["seats"]}  # fmt: skip
+
+    def appeal(run: list[str]) -> float:
+        x, y = where[run[len(run) // 2]]
+        return (abs(y - spot_y) + 0.6 * abs(x - spot_x)) / span + rng.uniform(0, 0.5)
+
+    remaining.sort(key=lambda tr: appeal(tr[1]))
+    batch = _Batch(show_id, sid)
     sold = 0
     gapped = True
     now = now or datetime.now(UTC)
@@ -338,8 +356,10 @@ async def sell_scattered(
             while cursor < len(seat_ids) and sold < target:
                 size = min(rng.choice([1, 2, 2, 3, 4]), target - sold, len(seat_ids) - cursor)
                 run = seat_ids[cursor : cursor + size]
-                # Each booking at its own moment over the last 2.5 days, never in the future.
-                paid_at = now - timedelta(minutes=rng.randint(5, 60 * 60))
+                # Each booking at its own moment over the last 2.5 days, never in the future,
+                # earlier for the seats that go first.
+                share = 1 - sold / max(target, 1)
+                paid_at = now - timedelta(minutes=5 + int(60 * 60 * share * rng.uniform(0.8, 1)))
                 batch.order(run, tier, int(prices[tier]), rng.choice(bookers), paid_at)
                 sold += size
                 gap = rng.randrange(1, 4) if gapped else 0

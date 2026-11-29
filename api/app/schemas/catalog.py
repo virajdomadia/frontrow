@@ -42,11 +42,31 @@ class Version(ApiModel):
     show_count: int
 
 
+class ReviewOut(ApiModel):
+    id: UUID
+    rating: int
+    body: str | None
+    author: str = Field(description='"Ananya I." — first name and an initial.')
+    created_at: datetime
+
+
+class Rating(ApiModel):
+    count: int
+    average: float = Field(description="Out of 5, one decimal.")
+    liked_pct: int = Field(description="Share of ratings that are 4 or 5 stars.")
+
+
+class FilmReviews(ApiModel):
+    rating: Rating | None = Field(description="Null until a film has a rating.")
+    reviews: list[ReviewOut] = Field(description="The latest few, newest first.")
+
+
 class FilmDetail(FilmCard):
     synopsis: str
     cast_crew: list[CastMember]
     trailer_url: str | None
     versions: list[Version] = Field(description="Language × format pairs with shows on sale.")
+    reviews: FilmReviews
 
 
 class Home(ApiModel):

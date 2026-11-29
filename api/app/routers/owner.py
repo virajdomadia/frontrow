@@ -43,7 +43,7 @@ from app.schemas.owner import (
 )
 from app.schemas.shows import SeatState
 from app.services import auth as auth_svc
-from app.services import boxoffice, holds
+from app.services import boxoffice, holds, waitlist
 from app.services import orders as order_svc
 from app.services import owner as svc
 from app.services import shows as seat_svc
@@ -266,9 +266,12 @@ async def block(
 
 @router.delete("/shows/{show_id}/blocks", status_code=204)
 async def unblock(
-    show_id: str, body: SeatsIn, response: Response, db: Db, redis: OptRedis, owner: Writer
-) -> None:
-    await boxoffice.unblock(db, redis, owner.business, show_id, body.seat_ids, now=_now(response))
+    show_id: str, body: SeatsIn, request: Request, response: Response, db: Db, redis: OptRedis,
+    owner: Writer,
+) -> None:  # fmt: skip
+    now = _now(response)
+    await boxoffice.unblock(db, redis, owner.business, show_id, body.seat_ids, now=now)
+    await waitlist.nudge(request.app, db, redis, show_id, now=now)  # back on sale → the line first
 
 
 @router.get("/shows/{show_id}/seats", response_model=SeatState)

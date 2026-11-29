@@ -10,6 +10,7 @@ from app.models.business import Business, BusinessMember, Cinema, Screen, Seat
 from app.models.films import Film, FilmRequest
 from app.models.orders import EmailOutbox, Order, OrderSeat, StaffAction, Ticket, WebhookEvent
 from app.models.shows import BlockedSeat, Show, ShowPrice, ShowSchedule
+from app.models.v3 import Review, WaitlistEntry
 
 __all__ = [
     "Base",
@@ -22,6 +23,7 @@ __all__ = [
     "FilmRequest",
     "Order",
     "OrderSeat",
+    "Review",
     "Screen",
     "Seat",
     "Session",
@@ -31,5 +33,6 @@ __all__ = [
     "StaffAction",
     "Ticket",
     "User",
+    "WaitlistEntry",
     "WebhookEvent",
 ]

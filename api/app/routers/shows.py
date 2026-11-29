@@ -25,7 +25,7 @@ from app.redis import optional_redis, require_redis
 from app.routers.catalog import cache_until
 from app.schemas.layouts import Layout
 from app.schemas.shows import HoldGranted, HoldRequest, SeatState, ShowDetail
-from app.services import holds, shows
+from app.services import holds, shows, waitlist
 from app.services.auth import Auth, client_ip, holder_of, optional_auth
 
 router = APIRouter(tags=["seat map"])
@@ -68,7 +68,9 @@ async def get_seats(
 ) -> SeatState:
     response.headers["Cache-Control"] = "no-store"
     holder = holder_of(request, response, auth, create=False)
-    return await shows.seat_state(db, show_id, redis=redis, holder=holder, now=datetime.now(UTC))
+    now = datetime.now(UTC)
+    await waitlist.nudge(request.app, db, redis, show_id, now=now)  # a lapsed hold → the line
+    return await shows.seat_state(db, show_id, redis=redis, holder=holder, now=now)
 
 
 @router.get(
@@ -160,6 +162,8 @@ async def place_holds(
     response.headers["Cache-Control"] = "no-store"
     holder = holder_of(request, response, auth, create=True)
     assert holder is not None
+    # Seats that came free go to the waitlist first, before anyone browsing can take them.
+    await waitlist.nudge(request.app, db, redis, show_id, now=datetime.now(UTC))
     return await shows.place_holds(
         db,
         redis,
@@ -179,9 +183,10 @@ async def drop_holds(
     body: HoldRequest,
     request: Request,
     response: Response,
+    db: Db,
     auth: OptAuth,
     redis: Annotated[Redis, Depends(require_redis)],
 ) -> None:
     holder = holder_of(request, response, auth, create=False)
-    if holder is not None:
-        await shows.drop_holds(redis, show_id, body.seat_ids, holder=holder)
+    if holder is not None and await shows.drop_holds(redis, show_id, body.seat_ids, holder=holder):
+        await waitlist.nudge(request.app, db, redis, show_id, now=datetime.now(UTC))

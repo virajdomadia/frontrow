@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import Field
 
 from app.schemas import ApiModel
-from app.schemas.catalog import Cert
+from app.schemas.catalog import Cert, ReviewOut
 
 OrderStatus = Literal["pending", "paid", "expired", "refunded", "failed"]
 GatewayMode = Literal["razorpay", "demo"]
@@ -105,6 +105,14 @@ class TicketOut(ApiModel):
     checked_in_at: datetime | None
 
 
+class MyReview(ApiModel):
+    can_review: bool = Field(description="A ticket on this order was scanned in, not reviewed yet.")
+    mine: ReviewOut | None = Field(description="The customer's review of this film, if any.")
+    removed_reason: str | None = Field(
+        default=None, description="Why staff removed it (only the author sees this)."
+    )
+
+
 class TicketBundle(ApiModel):
     order: Order
     tickets: list[TicketOut]
@@ -113,6 +121,7 @@ class TicketBundle(ApiModel):
         description="The ticket link was emailed to the customer: false while this site has no "
         "SMTP, and for demo accounts, so the page never claims an email that didn't go.",
     )
+    review: MyReview | None = Field(default=None, description="The customer's review (A1).")
 
 
 class TicketGroup(ApiModel):

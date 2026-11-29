@@ -27,11 +27,13 @@ const MAX_SALE = 10;
 export function ShowFloor({
   show,
   demo,
+  suspended = false,
   onChange,
   onCancelled,
 }: {
   show: OwnerShow;
   demo: boolean;
+  suspended?: boolean;
   onChange: () => void;
   onCancelled: (summary: string) => void;
 }) {
@@ -68,7 +70,7 @@ export function ShowFloor({
           {error}
         </p>
       ) : loaded ? (
-        <Floor show={show} demo={demo} onChange={onChange} {...loaded} />
+        <Floor show={show} demo={demo} suspended={suspended} onChange={onChange} {...loaded} />
       ) : (
         <div aria-hidden="true" className="mt-3 h-[420px] rounded-card bg-paper-2" />
       )}
@@ -76,7 +78,7 @@ export function ShowFloor({
   );
 }
 
-function Floor({ show, demo, onChange, layout, seats }: { show: OwnerShow; demo: boolean; onChange: () => void } & Loaded) {
+function Floor({ show, demo, suspended, onChange, layout, seats }: { show: OwnerShow; demo: boolean; suspended: boolean; onChange: () => void } & Loaded) {
   const index = useMemo(() => indexLayout(layout), [layout]);
   const palette = useMemo(() => tierPalette(layout.tiers, Object.fromEntries(layout.tiers.map((t, i) => [t.key, i]))), [layout.tiers]);
   const tierText = useMemo(() => Object.fromEntries(layout.tiers.map((t) => [t.key, t.label])), [layout.tiers]);
@@ -215,7 +217,12 @@ function Floor({ show, demo, onChange, layout, seats }: { show: OwnerShow; demo:
           ))}
         </div>
       )}
-      {open && mode === "sell" && (
+      {open && mode === "sell" && suspended && (
+        <p role="note" className="rounded-card border border-red/40 bg-red/5 px-4 py-3 text-sm text-ink-2">
+          <b className="text-red-dark">Counter sales are paused</b> while your business is suspended. Tickets already sold still scan at the door.
+        </p>
+      )}
+      {open && mode === "sell" && !suspended && (
         <div className="flex flex-wrap items-center gap-3">
           <Button disabled={demo || busy || !picked.length} onClick={() => void sell()}>
             {picked.length ? `Sell ${picked.length} · collect ${rupees(total)} cash` : "Pick seats to sell"}

@@ -27,7 +27,7 @@ from app.schemas.staff import (
     StaffFilm,
     StaffFilmRequest,
 )
-from app.services import outbox, support
+from app.services import outbox, support, waitlist
 from app.services import staff as svc
 from app.services.auth import (
     DEMO_DOMAIN,
@@ -223,10 +223,13 @@ async def refund_order(
 ) -> StaffBooking:
     """Refund a paid online booking in full, once (409 when already refunded, a ticket was
     scanned in, or it's a counter sale). The seats go back on sale; the customer is emailed."""
-    return await support.refund(
+    now = _now(response)
+    out = await support.refund(
         db, redis, gateway_for(request.app), mailer_for(request.app), staff.user, order_id,
-        body.reason.strip(), web_url=request.app.state.settings.web_url, now=_now(response),
+        body.reason.strip(), web_url=request.app.state.settings.web_url, now=now,
     )  # fmt: skip
+    await waitlist.nudge(request.app, db, redis, out.show.id, now=now)  # freed seats → the line
+    return out
 
 
 # --- L8: the marketplace view -----------------------------------------------------------------

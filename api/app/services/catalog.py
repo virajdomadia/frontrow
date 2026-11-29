@@ -35,7 +35,7 @@ from app.schemas.catalog import (
     TierPrice,
     Version,
 )
-from app.services import holds
+from app.services import holds, reviews
 from app.services.schedules import HORIZON_DAYS, IST, ist_today, materialise
 
 FILLING_AT = 0.7  # share held + sold at which a time turns "filling fast" (R4)
@@ -249,6 +249,7 @@ async def film_detail(
         cast_crew=[CastMember(**c) for c in film.cast_crew],
         trailer_url=film.trailer_url,
         versions=_versions(slots),
+        reviews=await reviews.film_reviews(db, film.id),
     )
 
 

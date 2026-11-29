@@ -63,7 +63,8 @@ async def test_halls_look_lived_in(db_engine: AsyncEngine, db: AsyncSession) -> 
     )
     assert rows
     fills = [sold / seats for _, seats, sold in rows]
-    assert all(f < 1 for f in fills)  # never a sold-out show from the seed: a seat is always free
+    # A seat is always free, except at the one show the demo customer waits for (v3 waitlist).
+    assert sum(1 for f in fills if f >= 1) == 1
     assert max(fills) > 0.3 and sum(1 for f in fills if f > 0) > len(fills) / 2
 
 

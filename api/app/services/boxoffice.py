@@ -32,7 +32,7 @@ from app.models import (
     Ticket,
     User,
 )
-from app.models.enums import OrderChannel, OrderStatus, ShowStatus
+from app.models.enums import BusinessStatus, OrderChannel, OrderStatus, ShowStatus
 from app.schemas.owner import CancelResult, OwnerToday, RecentOrder
 from app.services import holds, outbox
 from app.services import orders as order_svc
@@ -263,6 +263,13 @@ async def counter_sale(
     lock and `UNIQUE (show_id, seat_id)` as an online sale, so online and counter can never sell
     one seat twice. No convenience fee. `key` comes from the till: the same key again (a retry,
     a double tap) returns the first sale; the same key for other seats is a 409."""
+    if business.status == BusinessStatus.SUSPENDED:  # Viraj, 2026-11-29; the door still scans
+        raise ApiError(
+            "business_suspended",
+            "Your business is suspended, so the counter can't sell tickets. Tickets already "
+            "sold still work at the door.",
+            status=403,
+        )
     show, _ = await own_show_row(db, business, show_id)
     ids = await check_seats(db, show, seat_ids)
 

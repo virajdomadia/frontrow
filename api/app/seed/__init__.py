@@ -10,6 +10,8 @@ Idempotent and non-destructive — run it any number of times, against a live si
 - shows of current films are never deleted or replaced: the open-ended schedules materialise the
   next 14 days (`schedules.materialise`, the same code a page view runs), so real bookings
   survive a reseed;
+- three weeks of past shows (sales, scans, reviews) are made once (`history.py`), and the demo
+  customer is kept first in line for a sold-out show (`waitlist.ensure_demo`);
 - films dropped from the catalogue (`content.RETIRED_FILMS`) are retired: their schedules and
   every show no real visitor has booked go (seeded sales and the demo customer's tickets with
   them, which the seed then rebooks on current films); a film a visitor still holds a ticket for
@@ -60,7 +62,8 @@ from app.seed.content import (
     RETIRED_REQUESTS,
     BusinessSpec,
 )
-from app.services import demo
+from app.seed.history import history
+from app.services import demo, waitlist
 from app.services.schedules import (
     BOOKER_DOMAIN,
     _Batch,
@@ -97,7 +100,12 @@ def check_no_overlap() -> None:
 
 
 async def seed(
-    engine: AsyncEngine, *, now: datetime | None = None, reset: bool = False, staff: str = ""
+    engine: AsyncEngine,
+    *,
+    now: datetime | None = None,
+    reset: bool = False,
+    staff: str = "",
+    past: bool = False,
 ) -> SeedReport:
     check_no_overlap()
     now = now or datetime.now(UTC)
@@ -140,6 +148,8 @@ async def seed(
         orbit = screens["Orbit Cinemas · Indiranagar/Screen 2"]
         await _past_booking(db, orbit, films, users["customer"], now)
         await demo.ensure_bookings(db, None, users["customer"], now=now)
+        made = await history(db, now=now) if past else {}
+        await waitlist.ensure_demo(None, db, None, users["customer"], now=now)
         shows = await db.scalar(select(Show.id).where(Show.starts_at > now).limit(1))
     return SeedReport(
         users=len(users) + content.BOOKER_COUNT - 1,
@@ -148,6 +158,7 @@ async def seed(
         businesses=len(businesses),
         screens=len(screens),
         new_shows=created,
+        **made,
         ok=int(shows is not None),
     )
 
@@ -420,7 +431,7 @@ def main(argv: list[str] | None = None) -> int:
     async def run() -> SeedReport:
         engine = make_engine(asyncpg_url(url))
         try:
-            return await seed(engine, reset=args.reset, staff=settings.staff_emails)
+            return await seed(engine, reset=args.reset, staff=settings.staff_emails, past=True)
         finally:
             await engine.dispose()
 
