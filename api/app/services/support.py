@@ -178,7 +178,10 @@ async def refund(
     staff: User, order_id: str, reason: str, *, web_url: str, now: datetime,
 ) -> StaffBooking:  # fmt: skip
     order, user = await _online_order(db, order_id)
-    if order.status == OrderStatus.REFUNDED and order.refund_id is not None:
+    # Only a paid booking, or support's own refund the gateway hasn't taken yet (a retry).
+    if order.status == OrderStatus.REFUNDED and (
+        order.refund_id is not None or order.refund_reason != order_svc.SUPPORT
+    ):
         raise ApiError("conflict", "This booking is already refunded", status=409)
     order = await order_svc.refund_order(db, gateway, order.id, order_svc.SUPPORT)
     # On record with the email; a gateway that's down leaves "refund in progress", not an error.

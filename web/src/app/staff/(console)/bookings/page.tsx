@@ -180,15 +180,17 @@ export default async function BookingsPage({ searchParams }: Props) {
                       id={b.id}
                       demo={demo}
                       canResend={b.status === "paid" && b.channel === "online"}
-                      canRefund={b.channel === "online" && (b.status === "paid" || b.refund_pending) && scanned === 0}
+                      canRefund={b.channel === "online" && (b.status === "paid" || (b.refund_pending && b.refund_reason === "support")) && scanned === 0}
                       why={
                         b.channel === "counter"
                           ? "A counter sale is refunded in cash at the box office."
                           : scanned
                             ? "A ticket was scanned in at the door, so it can't be refunded here."
-                            : b.status === "refunded" && !b.refund_pending
-                              ? "Refunded in full."
-                              : b.status !== "paid" && b.status !== "refunded"
+                            : b.status === "refunded"
+                              ? b.refund_pending
+                                ? "Refund in progress: the bank hasn't confirmed it yet."
+                                : "Refunded in full."
+                              : b.status !== "paid"
                                 ? "Nothing was charged."
                                 : ""
                       }
