@@ -284,12 +284,16 @@ async def decide_business(
     business = await db.get(Business, parse_id(business_id, "business"))
     if business is None:
         raise ApiError("not_found", "No such business")
-    if body.action in ("suspend", "reinstate"):
-        # Suspending hides the shows (every public read wants `verified`); tickets sold stay.
-        want = BusinessStatus.VERIFIED if body.action == "suspend" else BusinessStatus.SUSPENDED
-        if business.status != want:
-            done = "suspended" if body.action == "suspend" else "reinstated"
-            raise ApiError("conflict", f"Only a {want.value} business can be {done}")
+    # Approve / reject decide a new business; a live one is suspended (its shows hide, tickets
+    # sold stay: every public read wants `verified`) and reinstated, never rejected.
+    allowed = {
+        "approve": (BusinessStatus.PENDING, BusinessStatus.REJECTED),
+        "reject": (BusinessStatus.PENDING,),
+        "suspend": (BusinessStatus.VERIFIED,),
+        "reinstate": (BusinessStatus.SUSPENDED,),
+    }[body.action]
+    if business.status not in allowed:
+        raise ApiError("conflict", f"Not possible for a {business.status.value} business")
     if body.action in ("approve", "reinstate"):
         business.status = BusinessStatus.VERIFIED
         business.verified_at = business.verified_at if body.action == "reinstate" else now
