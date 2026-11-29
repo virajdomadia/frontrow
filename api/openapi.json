@@ -919,6 +919,24 @@
         "title": "DemoHold",
         "type": "object"
       },
+      "DemoToken": {
+        "properties": {
+          "as": {
+            "description": "The phone app's demo roles (customers book on the website).",
+            "enum": [
+              "owner",
+              "staff"
+            ],
+            "title": "As",
+            "type": "string"
+          }
+        },
+        "required": [
+          "as"
+        ],
+        "title": "DemoToken",
+        "type": "object"
+      },
       "FilmCard": {
         "properties": {
           "banner_url": {
@@ -5669,6 +5687,48 @@
           }
         },
         "summary": "Demo",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/demo/token": {
+      "post": {
+        "description": "One tap in the v4 app: a bearer session for the demo owner or staff (both view-only).",
+        "operationId": "demo_token_auth_demo_token_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DemoToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Token"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (06 §C)"
+          }
+        },
+        "summary": "Demo Token",
         "tags": [
           "auth"
         ]

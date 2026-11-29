@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "Frontrow",
+    "slug": "frontrow",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.virajdomadia.frontrow"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#7E1A22",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.virajdomadia.frontrow"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-sqlite",
+      "expo-font"
+    ],
+    "scheme": "frontrow",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#7E1A22"
+    },
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
