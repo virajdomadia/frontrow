@@ -16,6 +16,7 @@ from app.redis import optional_redis
 from app.schemas.staff import (
     BusinessDecision,
     FilmIn,
+    Marketplace,
     OutboxItem,
     RefundIn,
     RequestDecision,
@@ -37,6 +38,7 @@ from app.services.auth import (
     require_staff_writer,
 )
 from app.services.mail import mailer_for
+from app.services.marketplace import marketplace
 from app.services.payments import gateway_for
 
 router = APIRouter(prefix="/staff", tags=["frontrow staff"])
@@ -198,3 +200,19 @@ async def refund_order(
         db, redis, gateway_for(request.app), mailer_for(request.app), staff.user, order_id,
         body.reason.strip(), web_url=request.app.state.settings.web_url, now=_now(response),
     )  # fmt: skip
+
+
+# --- L8: the marketplace view -----------------------------------------------------------------
+
+
+@router.get("/marketplace", response_model=Marketplace)
+async def marketplace_view(
+    response: Response,
+    db: Db,
+    staff: Reader,
+    redis: Annotated[Redis | None, Depends(optional_redis)],
+    period: Literal["today", "week", "month"] = "today",
+) -> Marketplace:
+    """Tickets, sales, Frontrow's fee and the busiest films and cinemas (cached a minute).
+    No personal data, so the demo staff account sees the same numbers."""
+    return await marketplace(db, redis, period, _now(response))

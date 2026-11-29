@@ -428,7 +428,7 @@ async def test_verify_needs_a_captured_payment(
     async with signed_in(db_app) as c:
         order = await hold_and_order(c, found.show, [found.free["classic"][3]])
         sig = hmac_hex(KEY_SECRET, f"{order['razorpay_order_id']}|pay_1".encode())
-        stub.payment_status = "authorized"
+        stub.payment_status = "failed"  # neither authorized (we'd capture it) nor captured
         res = await c.post(
             f"/orders/{order['id']}/verify",
             json={"razorpay_payment_id": "pay_1", "razorpay_signature": sig},

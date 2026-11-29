@@ -186,3 +186,25 @@ class RefundIn(ApiModel):
     reason: str = Field(
         min_length=3, max_length=300, description="Why: kept in the audit log, not emailed."
     )
+
+
+class Ranked(ApiModel):
+    name: str
+    detail: str = Field(description="A film's languages, a cinema's area.")
+    tickets: int
+    sales_paise: int
+
+
+class Marketplace(ApiModel):
+    """The marketplace at a glance (L8): paid orders in the period, refunds left out."""
+
+    period: Literal["today", "week", "month"]
+    since: datetime = Field(description="Today: IST midnight. Week / month: the last 7 / 30 days.")
+    orders: int
+    tickets: int
+    sales_paise: int = Field(description="What customers paid: tickets + Frontrow's fee.")
+    fee_paise: int = Field(description="Frontrow's convenience fees (counter sales carry none).")
+    counter_paise: int = Field(description="Of the sales, cash taken at box offices.")
+    films: list[Ranked] = Field(description="Busiest five by tickets sold.")
+    cinemas: list[Ranked] = Field(description="Busiest five by tickets sold.")
+    cached_at: datetime

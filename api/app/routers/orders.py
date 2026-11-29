@@ -137,11 +137,14 @@ async def verify_payment(
         order.razorpay_order_id, body.razorpay_payment_id, body.razorpay_signature
     ):
         raise ApiError("bad_signature", "The payment signature didn't verify", status=400)
-    # A signature proves authorisation, not capture: check the payment itself.
+    # A signature proves authorisation, not capture: check the payment itself, and capture it
+    # here rather than wait on the account's auto-capture timing.
     payment = await pay.payment(body.razorpay_payment_id)
     if not _matches(payment, order):
         raise ApiError("payment_mismatch", "That payment isn't for this order", status=400)
-    if payment.get("status") != "captured":
+    if payment.get("status") == "authorized":
+        await pay.capture(body.razorpay_payment_id, order.total_paise)
+    elif payment.get("status") != "captured":
         raise ApiError(
             "payment_pending",
             "Your payment is still being confirmed. Your tickets will appear here once it is.",
@@ -219,18 +222,21 @@ async def razorpay_webhook(request: Request, db: Db, pay: Pay, redis: OptRedis) 
         return {"status": "duplicate"}
 
     kind = event.get("event")
+    paid = kind in ("payment.authorized", "payment.captured")
     payment = (event.get("payload") or {}).get("payment", {}).get("entity", {})
     rzp_order = payment.get("order_id")
     order = None
     if rzp_order:
         order = await db.scalar(select(Order).where(Order.razorpay_order_id == rzp_order))
-    if kind == "payment.captured" and order is not None and not _matches(payment, order):
+    if paid and order is not None and not _matches(payment, order):
         log.error("webhook %s: payment doesn't match order %s; not confirmed", event_id, order.id)
         await db.commit()
         return {"status": "ignored"}
-    if kind == "payment.captured" and order is not None and payment.get("id"):
-        # The event row commits in the same transaction as the confirm: if confirming fails,
-        # neither sticks and Razorpay's retry gets a clean second go.
+    if paid and order is not None and payment.get("id"):
+        # The event row commits in the same transaction as the confirm: if capturing or
+        # confirming fails, neither sticks and Razorpay's retry gets a clean second go.
+        if kind == "payment.authorized":
+            await pay.capture(str(payment["id"]), order.total_paise)
         await svc.confirm(
             db, redis, pay, order.id, payment_id=str(payment["id"]), now=datetime.now(UTC),
             method=_method(payment), on_paid=email_tickets(request, db),

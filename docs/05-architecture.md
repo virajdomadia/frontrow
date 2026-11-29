@@ -28,10 +28,10 @@ flowchart LR
   W -.->|live seat updates · v2| API
   M -->|Bearer token · same REST| API
   API -->|push tickets| EP -->|notification| M
-  RZ -->|payment| RP -->|webhook payment.captured| API
+  RZ -->|payment| RP -->|webhook payment.authorized · captured| API
   API --> PG
   API --> RD
-  API -->|refund · order.create| RP
+  API -->|order.create · capture · refund| RP
   API -->|codes · ticket email| RS
   API -->|posters| BL
 ```

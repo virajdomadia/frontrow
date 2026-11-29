@@ -964,6 +964,27 @@ export interface paths {
         patch: operations["edit_film_staff_films__film_id__patch"];
         trace?: never;
     };
+    "/staff/marketplace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Marketplace View
+         * @description Tickets, sales, Frontrow's fee and the busiest films and cinemas (cached a minute).
+         *     No personal data, so the demo staff account sees the same numbers.
+         */
+        get: operations["marketplace_view_staff_marketplace_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/staff/orders/{order_id}/refund": {
         parameters: {
             query?: never;
@@ -1826,6 +1847,57 @@ export interface components {
             /** Label */
             label: string;
         };
+        /**
+         * Marketplace
+         * @description The marketplace at a glance (L8): paid orders in the period, refunds left out.
+         */
+        Marketplace: {
+            /**
+             * Cached At
+             * Format: date-time
+             */
+            cached_at: string;
+            /**
+             * Cinemas
+             * @description Busiest five by tickets sold.
+             */
+            cinemas: components["schemas"]["Ranked"][];
+            /**
+             * Counter Paise
+             * @description Of the sales, cash taken at box offices.
+             */
+            counter_paise: number;
+            /**
+             * Fee Paise
+             * @description Frontrow's convenience fees (counter sales carry none).
+             */
+            fee_paise: number;
+            /**
+             * Films
+             * @description Busiest five by tickets sold.
+             */
+            films: components["schemas"]["Ranked"][];
+            /** Orders */
+            orders: number;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "today" | "week" | "month";
+            /**
+             * Sales Paise
+             * @description What customers paid: tickets + Frontrow's fee.
+             */
+            sales_paise: number;
+            /**
+             * Since
+             * Format: date-time
+             * @description Today: IST midnight. Week / month: the last 7 / 30 days.
+             */
+            since: string;
+            /** Tickets */
+            tickets: number;
+        };
         /** Me */
         Me: {
             /**
@@ -2283,6 +2355,20 @@ export interface components {
             email: string;
             /** Name */
             name: string;
+        };
+        /** Ranked */
+        Ranked: {
+            /**
+             * Detail
+             * @description A film's languages, a cinema's area.
+             */
+            detail: string;
+            /** Name */
+            name: string;
+            /** Sales Paise */
+            sales_paise: number;
+            /** Tickets */
+            tickets: number;
         };
         /** RecentOrder */
         RecentOrder: {
@@ -4981,6 +5067,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StaffFilm"];
+                };
+            };
+            /** @description Error envelope (06 §C) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    marketplace_view_staff_marketplace_get: {
+        parameters: {
+            query?: {
+                period?: "today" | "week" | "month";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Marketplace"];
                 };
             };
             /** @description Error envelope (06 §C) */

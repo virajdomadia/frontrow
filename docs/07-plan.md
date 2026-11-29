@@ -80,6 +80,19 @@ Cinema list + suspend, customer support, marketplace view.
 | L7 | **Staff: customer support** | Find a booking by ID or email; see seats, payment, scan status; resend ticket email; refund. | Staff support routes, audited. | 1.5 h | A booking can be found and refunded in under a minute. |
 | L8 | **Staff: marketplace view** | Tickets sold, total sales, Frontrow fee, busiest films and cinemas (today / week / month). | Aggregates; cached. | 1 h | Numbers match seeded + test orders. |
 
+
+### v2 as built (2026-11-29)
+All eight rows shipped as stacked PRs #27–#34 (L1 → L8), each with a review-fix commit. Migrations: **0004** blocked seats (L3), **0005** counter sales (L4), **0006** email outbox (L5), **0007** staff audit log (L7); no new env vars. Tests: api 128 (from 86 at v1), web 20. Departures from the rows above, honestly:
+- **L1:** the stream sends a full snapshot on every change, not the design's `diff` events (a snapshot is a few KB and the client already merges by version). A seat freed outside the hold scripts (the demo-customer reset) reaches open maps on their next reconnect (at most 4 minutes), not instantly. At most 6 open streams per network.
+- **L2:** the side-by-side maps run on a sandbox hall that needs no sign-in and can't touch real shows; a `fixed` prop stops the map's pan/zoom from hijacking page scroll.
+- **L3:** only the selected show's map is pushed live; the other shows' totals on the Today board refresh every 20 s.
+- **L4:** counter sales take an idempotency key (a lost answer replays, never sells twice); fee 0, payment "cash". Prints nothing, as planned.
+- **L5:** a cancel refunds 25 orders per call and the dialog repeats the call until done (no worker); emails go through a new outbox table and are sent within those calls, so an email can never fail or undo a refund. **Orders with a ticket already scanned in are not refunded by a cancel** (reported as `admitted` for the owner to settle). Counter buyers are refunded in cash at the box office. SMTP is still off on prod, so buyer emails are recorded as `not_sent` and readable in Staff → Emails.
+- **L6:** suspension is per **business** (all its cinemas), the `businesses.status = 'suspended'` the data design specifies, not per cinema as the row says. Every public read already wants a verified business, so no new filter. The owner of a suspended business can still sell at their own counter.
+- **L7:** staff can't refund a counter sale (cash at the box office) or a booking with a ticket already scanned in; both are 409. The audit log also records business decisions (approve, reject, suspend, reinstate). Demo staff find only demo bookings, masked, and can't resend or refund. Building it found a real bug in the shared refund path (a second concurrent refund read a stale `paid` order and refunded twice); every `FOR UPDATE` read of an order now re-reads the row.
+- **L8:** "week" and "month" are the last 7 and 30 days, "today" is since IST midnight; refunded orders are left out; numbers are cached in Redis for a minute.
+- **Not verified on prod:** a real Razorpay test refund (all refund paths are tested against mocked gateways), SSE through Vercel's rewrite (falls back to polling if it buffers), and real email delivery.
+
 ---
 
 ## v3 — Full house (≈ 10.0 h)

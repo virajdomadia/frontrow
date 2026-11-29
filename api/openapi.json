@@ -1860,6 +1860,84 @@
         "title": "LayoutTier",
         "type": "object"
       },
+      "Marketplace": {
+        "description": "The marketplace at a glance (L8): paid orders in the period, refunds left out.",
+        "properties": {
+          "cached_at": {
+            "format": "date-time",
+            "title": "Cached At",
+            "type": "string"
+          },
+          "cinemas": {
+            "description": "Busiest five by tickets sold.",
+            "items": {
+              "$ref": "#/components/schemas/Ranked"
+            },
+            "title": "Cinemas",
+            "type": "array"
+          },
+          "counter_paise": {
+            "description": "Of the sales, cash taken at box offices.",
+            "title": "Counter Paise",
+            "type": "integer"
+          },
+          "fee_paise": {
+            "description": "Frontrow's convenience fees (counter sales carry none).",
+            "title": "Fee Paise",
+            "type": "integer"
+          },
+          "films": {
+            "description": "Busiest five by tickets sold.",
+            "items": {
+              "$ref": "#/components/schemas/Ranked"
+            },
+            "title": "Films",
+            "type": "array"
+          },
+          "orders": {
+            "title": "Orders",
+            "type": "integer"
+          },
+          "period": {
+            "enum": [
+              "today",
+              "week",
+              "month"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "sales_paise": {
+            "description": "What customers paid: tickets + Frontrow's fee.",
+            "title": "Sales Paise",
+            "type": "integer"
+          },
+          "since": {
+            "description": "Today: IST midnight. Week / month: the last 7 / 30 days.",
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          },
+          "tickets": {
+            "title": "Tickets",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "period",
+          "since",
+          "orders",
+          "tickets",
+          "sales_paise",
+          "fee_paise",
+          "counter_paise",
+          "films",
+          "cinemas",
+          "cached_at"
+        ],
+        "title": "Marketplace",
+        "type": "object"
+      },
       "Me": {
         "properties": {
           "businesses": {
@@ -2899,6 +2977,35 @@
           "email"
         ],
         "title": "Person",
+        "type": "object"
+      },
+      "Ranked": {
+        "properties": {
+          "detail": {
+            "description": "A film's languages, a cinema's area.",
+            "title": "Detail",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sales_paise": {
+            "title": "Sales Paise",
+            "type": "integer"
+          },
+          "tickets": {
+            "title": "Tickets",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "detail",
+          "tickets",
+          "sales_paise"
+        ],
+        "title": "Ranked",
         "type": "object"
       },
       "RecentOrder": {
@@ -7208,6 +7315,55 @@
           }
         },
         "summary": "Edit Film",
+        "tags": [
+          "frontrow staff"
+        ]
+      }
+    },
+    "/staff/marketplace": {
+      "get": {
+        "description": "Tickets, sales, Frontrow's fee and the busiest films and cinemas (cached a minute).\nNo personal data, so the demo staff account sees the same numbers.",
+        "operationId": "marketplace_view_staff_marketplace_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "default": "today",
+              "enum": [
+                "today",
+                "week",
+                "month"
+              ],
+              "title": "Period",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Marketplace"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (06 §C)"
+          }
+        },
+        "summary": "Marketplace View",
         "tags": [
           "frontrow staff"
         ]
