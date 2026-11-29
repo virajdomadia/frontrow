@@ -20,7 +20,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.models import Order, OrderSeat, Screen, Show, ShowPrice, Ticket, User
-from app.models.enums import OrderStatus
+from app.models.enums import OrderStatus, ShowStatus
 from app.seed import seed
 from app.services import orders as svc
 from app.services import tickets
@@ -35,10 +35,14 @@ WEBHOOK_SECRET = "rzp-test-webhook-secret"
 
 
 class RazorpayStub:
-    """Razorpay's REST API in-process: order ids out, refunds recorded."""
+    """Razorpay's REST API in-process: order ids out, captures and refunds recorded. Like the
+    real one, it refuses a second capture and a refund of an uncaptured payment."""
 
     def __init__(self) -> None:
         self.refunds: list[tuple[str, int]] = []
+        self.captures: list[tuple[str, int]] = []
+        self.capture_error: str | None = None
+        self.auto_capture = False  # Razorpay captures first; ours is refused as a repeat
         self.orders: list[tuple[str, int]] = []  # (id, amount), newest last
         self.payment_status = "captured"
         self.amount_delta = 0
@@ -55,7 +59,24 @@ class RazorpayStub:
                 "status": self.payment_status, "amount": amount - self.amount_delta,
                 "currency": "INR",
             })  # fmt: skip
+        if request.url.path.endswith("/capture"):
+            if self.auto_capture:
+                self.payment_status = "captured"
+            if self.capture_error or self.payment_status != "authorized":
+                why = self.capture_error or "This payment has already been captured"
+                return httpx.Response(
+                    400, json={"error": {"code": "BAD_REQUEST_ERROR", "description": why}}
+                )
+            self.payment_status = "captured"
+            amount = json.loads(request.content)["amount"]
+            self.captures.append((request.url.path.split("/")[3], amount))
+            return httpx.Response(200, json={"status": "captured"})
         if request.url.path.endswith("/refund"):
+            if self.payment_status != "captured":
+                return httpx.Response(400, json={"error": {
+                    "code": "BAD_REQUEST_ERROR",
+                    "description": "The payment has not been captured",
+                }})  # fmt: skip
             payment = request.url.path.split("/")[3]
             self.refunds.append((payment, json.loads(request.content)["amount"]))
             return httpx.Response(200, json={"id": f"rfnd_{uuid.uuid4().hex[:10]}"})
@@ -86,10 +107,12 @@ async def hold_and_order(c: AsyncClient, showtime: Show, seats: list[str]) -> di
     return res.json()
 
 
-def webhook(order: dict, payment_id: str, event_id: str) -> tuple[bytes, dict[str, str]]:
+def webhook(
+    order: dict, payment_id: str, event_id: str, event: str = "payment.captured"
+) -> tuple[bytes, dict[str, str]]:
     body = json.dumps(
         {
-            "event": "payment.captured",
+            "event": event,
             "payload": {
                 "payment": {
                     "entity": {
@@ -331,3 +354,121 @@ async def test_pending_orders_expire_on_read(
         )
         await db.commit()
         assert (await c.get(f"/orders/{order['id']}")).json()["status"] == "expired"
+
+
+# --- Capture: explicit, not left to auto-capture timing, before the order is sold ---------------
+
+
+def verify_body(order: dict, payment_id: str) -> dict[str, str]:
+    sig = hmac_hex(KEY_SECRET, f"{order['razorpay_order_id']}|{payment_id}".encode())
+    return {"razorpay_payment_id": payment_id, "razorpay_signature": sig}
+
+
+async def test_verify_captures_an_authorized_payment_then_sells(
+    db_engine: AsyncEngine, db: AsyncSession, db_app: FastAPI
+) -> None:
+    await seed(db_engine, now=datetime.now(UTC))
+    stub = use_razorpay(db_app)
+    showtime, _, free = await grid_showtime(db)
+    async with signed_in(db_app) as c:
+        order = await hold_and_order(c, showtime, [free["classic"][10]])
+        stub.payment_status = "authorized"
+        url = f"/orders/{order['id']}/verify"
+        ok = await c.post(url, json=verify_body(order, "pay_auth"))
+        assert ok.status_code == 200 and ok.json()["status"] == "paid"
+        assert stub.captures == [("pay_auth", order["total_paise"])]
+        # Again (a retry): already captured is fine, nothing is captured twice.
+        again = await c.post(url, json=verify_body(order, "pay_auth"))
+        assert again.json()["status"] == "paid" and len(stub.captures) == 1
+
+
+async def test_verify_treats_already_captured_as_captured(
+    db_engine: AsyncEngine, db: AsyncSession, db_app: FastAPI
+) -> None:
+    """What production sees: the payment reads `authorized`, auto-capture lands first, our
+    capture gets "already been captured" — that's success, and a later refund goes through."""
+    await seed(db_engine, now=datetime.now(UTC))
+    stub = use_razorpay(db_app)
+    showtime, _, free = await grid_showtime(db)
+    async with signed_in(db_app) as c:
+        order = await hold_and_order(c, showtime, [free["classic"][13]])
+        stub.payment_status, stub.auto_capture = "authorized", True
+        ok = await c.post(f"/orders/{order['id']}/verify", json=verify_body(order, "pay_ac"))
+        assert ok.status_code == 200 and ok.json()["status"] == "paid"
+        assert stub.captures == []  # ours was refused as a repeat
+    await svc.refund_order(db, db_app.state.gateway, uuid.UUID(order["id"]), "show_cancelled")
+    assert stub.refunds == [("pay_ac", order["total_paise"])]
+
+
+async def test_a_failed_capture_leaves_the_order_unpaid_and_logs_why(
+    db_engine: AsyncEngine, db: AsyncSession, db_app: FastAPI, caplog: pytest.LogCaptureFixture
+) -> None:
+    await seed(db_engine, now=datetime.now(UTC))
+    stub = use_razorpay(db_app)
+    showtime, _, free = await grid_showtime(db)
+    async with signed_in(db_app) as c:
+        order = await hold_and_order(c, showtime, [free["classic"][11]])
+        stub.payment_status = "authorized"
+        stub.capture_error = "Capture amount must be equal to the amount authorized"
+        url = f"/orders/{order['id']}/verify"
+        res = await c.post(url, json=verify_body(order, "pay_bad"))
+        assert res.status_code == 503 and res.json()["error"]["code"] == "payment_unavailable"
+        assert "BAD_REQUEST_ERROR: Capture amount must be equal" in caplog.text
+        assert (await c.get(f"/orders/{order['id']}")).json()["status"] == "pending"
+
+        body, headers = webhook(order, "pay_bad", "evt_bad", "payment.authorized")
+        async with tab(db_app) as razorpay:
+            hook = await razorpay.post("/webhooks/razorpay", content=body, headers=headers)
+            assert hook.status_code == 503  # Razorpay retries; the event isn't recorded
+            stub.capture_error = None  # and the retry goes through
+            hook = await razorpay.post("/webhooks/razorpay", content=body, headers=headers)
+            assert hook.json() == {"status": "confirmed"}
+        assert (await c.get(f"/orders/{order['id']}")).json()["status"] == "paid"
+        assert stub.captures == [("pay_bad", order["total_paise"])]
+
+
+async def test_paid_after_the_show_was_cancelled_refunds_a_captured_payment(
+    db_engine: AsyncEngine, db: AsyncSession, db_app: FastAPI
+) -> None:
+    """Only `payment.authorized` arrives, after the cinema cancelled: capture, then refund."""
+    await seed(db_engine, now=datetime.now(UTC))
+    stub = use_razorpay(db_app)
+    showtime, _, free = await grid_showtime(db)
+    async with signed_in(db_app) as c:
+        order = await hold_and_order(c, showtime, [free["classic"][12]])
+    await db.execute(update(Show).where(Show.id == showtime.id).values(status=ShowStatus.CANCELLED))
+    await db.commit()
+    stub.payment_status = "authorized"
+    body, headers = webhook(order, "pay_cx", "evt_cx", "payment.authorized")
+    async with tab(db_app) as razorpay:
+        assert (await razorpay.post("/webhooks/razorpay", content=body, headers=headers)).is_success
+    done = await db.get(Order, uuid.UUID(order["id"]), populate_existing=True)
+    assert done is not None and done.status == OrderStatus.REFUNDED and done.refund_id
+    assert stub.captures == stub.refunds == [("pay_cx", order["total_paise"])]
+
+
+async def test_capture_adopts_one_razorpay_already_made() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/capture"):
+            return httpx.Response(400, json={"error": {
+                "code": "BAD_REQUEST_ERROR",
+                "description": "This payment has already been captured",
+            }})  # fmt: skip
+        return httpx.Response(200, json={"id": "pay_1", "status": "captured"})
+
+    gw = RazorpayGateway("rzp_test_x", "secret", transport=httpx.MockTransport(handler))
+    await gw.capture("pay_1", 49000)  # no error
+
+
+async def test_a_refused_refund_logs_razorpays_reason(caplog: pytest.LogCaptureFixture) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(200, json={"items": []})
+        return httpx.Response(400, json={"error": {
+            "code": "BAD_REQUEST_ERROR", "description": "The payment has not been captured",
+        }})  # fmt: skip
+
+    gw = RazorpayGateway("rzp_test_x", "secret", transport=httpx.MockTransport(handler))
+    assert await gw.refund("pay_1", 49000) is None
+    assert "400 BAD_REQUEST_ERROR: The payment has not been captured" in caplog.text
+    assert "secret" not in caplog.text
