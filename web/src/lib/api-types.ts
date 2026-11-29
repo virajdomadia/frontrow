@@ -5752,6 +5752,13 @@ export interface operations {
                     "application/json": components["schemas"]["Claimed"];
                 };
             };
+            /** @description `holding_seats` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description `offer_lapsed` */
             410: {
                 headers: {

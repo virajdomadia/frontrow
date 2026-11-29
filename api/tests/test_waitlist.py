@@ -103,6 +103,10 @@ async def test_lapse_offer_claim(db_engine: AsyncEngine, db: AsyncSession, db_ap
         assert sorted(claimed.json()["seat_ids"]) == sorted(last)
         seats = (await wanda.get(f"/shows/{show}/seats")).json()
         assert sorted(seats["mine"]) == sorted(last)
+        # Holding seats: book them, don't queue again.
+        assert (await wanda.get(f"/shows/{show}/waitlist")).json()["can_join"] is False
+        requeue = await wanda.post(f"/shows/{show}/waitlist", json={"seats": 2})
+        assert requeue.status_code == 409
         order = await wanda.post("/orders", json={"show_id": show, "seat_ids": last})
         assert order.status_code == 201, order.text
         paid = await wanda.post(f"/orders/{order.json()['id']}/demo-pay")

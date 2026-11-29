@@ -33,6 +33,7 @@ from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db import session_factory
 from app.errors import ApiError
 from app.models import (
     Business,
@@ -159,14 +160,24 @@ async def nudge(
     app: FastAPI, db: AsyncSession, redis: Redis | None, show_id: uuid.UUID | str, *,
     now: datetime,
 ) -> None:  # fmt: skip
-    """`offer_next` for callers whose own work is done (or not started): never fails them."""
+    """`offer_next` for callers whose own work is done (or not started): never fails them, and
+    runs in a session of its own, so the caller's session and objects are untouched. The cheap
+    "anyone in line?" read is the only thing it does on the caller's session."""
     try:
-        await offer_next(app, db, redis, parse_id(show_id), now=now)
+        sid = parse_id(show_id)
     except ApiError:
-        await db.rollback()  # the show closed or Redis is down: no offers to make
-    except Exception:
-        await db.rollback()
-        log.exception("waitlist offers failed for show %s", show_id)
+        return
+    live = exists().where(WaitlistEntry.show_id == sid, WaitlistEntry.status.in_(LIVE))
+    if redis is None or not await db.scalar(select(live)):
+        return
+    factory = getattr(app.state, "session_factory", None) or session_factory(app.state.settings)
+    async with factory() as own:
+        try:
+            await offer_next(app, own, redis, sid, now=now)
+        except ApiError:
+            pass  # the show closed or Redis is down: no offers to make
+        except Exception:
+            log.exception("waitlist offers failed for show %s", sid)
 
 
 async def _mail_offers(
@@ -205,7 +216,10 @@ async def _mail_offers(
 # --- the customer's side --------------------------------------------------------------------------
 
 
-async def _free_count(db: AsyncSession, redis: Redis | None, show: Show, now: datetime) -> int:
+async def _free_count(
+    db: AsyncSession, redis: Redis | None, show: Show, now: datetime, holder: str | None = None
+) -> tuple[int, int]:
+    """(seats nobody holds or bought, seats `holder` holds right now)."""
     on_sale = select(ShowPrice.tier_key).where(ShowPrice.show_id == show.id)
     seats = {
         str(s)
@@ -214,8 +228,9 @@ async def _free_count(db: AsyncSession, redis: Redis | None, show: Show, now: da
         )
     }
     sold, blocked = await taken_seats(db, show.id)
-    live = await holds.snapshot(redis, show.id, None, now=now)
-    return len(seats - set(sold) - set(blocked) - {h.seat_id for h in live.others})
+    live = await holds.snapshot(redis, show.id, holder, now=now)
+    held = {h.seat_id for h in live.others} | set(live.mine)
+    return len(seats - set(sold) - set(blocked) - held), len(live.mine)
 
 
 async def entry_out(db: AsyncSession, entry: WaitlistEntry) -> WaitlistOut:
@@ -253,11 +268,11 @@ async def entry_out(db: AsyncSession, entry: WaitlistEntry) -> WaitlistOut:
     )
 
 
-async def _mine(db: AsyncSession, show_id: uuid.UUID, user: User) -> WaitlistEntry | None:
+async def _mine(db: AsyncSession, show_id: uuid.UUID, user_id: uuid.UUID) -> WaitlistEntry | None:
     return await db.scalar(
         select(WaitlistEntry).where(
             WaitlistEntry.show_id == show_id,
-            WaitlistEntry.user_id == user.id,
+            WaitlistEntry.user_id == user_id,
             WaitlistEntry.status.in_(LIVE),
         )
     )
@@ -265,7 +280,7 @@ async def _mine(db: AsyncSession, show_id: uuid.UUID, user: User) -> WaitlistEnt
 
 async def show_waitlist(
     app: FastAPI, db: AsyncSession, redis: Redis | None, show_id: str, user: User | None,
-    *, now: datetime,
+    *, holder: str | None, now: datetime,
 ) -> ShowWaitlist:  # fmt: skip
     show, _, _, _ = await load(db, show_id, now)
     await nudge(app, db, redis, show.id, now=now)
@@ -274,9 +289,10 @@ async def show_waitlist(
         .select_from(WaitlistEntry)
         .where(WaitlistEntry.show_id == show.id, WaitlistEntry.status == "waiting")
     )
-    mine = await _mine(db, show.id, user) if user else None
+    mine = await _mine(db, show.id, user.id) if user else None
+    free, mine_held = await _free_count(db, redis, show, now, holder)
     return ShowWaitlist(
-        can_join=redis is not None and await _free_count(db, redis, show, now) == 0,
+        can_join=redis is not None and free == 0 and not mine_held,  # holding seats: book them
         waiting=waiting or 0,
         mine=await entry_out(db, mine) if mine else None,
     )
@@ -284,16 +300,18 @@ async def show_waitlist(
 
 async def join(
     app: FastAPI, db: AsyncSession, redis: Redis | None, show_id: str, user: User, seats: int,
-    *, now: datetime,
+    *, holder: str | None, now: datetime,
 ) -> WaitlistOut:  # fmt: skip
     """Join, or the place already held (idempotent). 409 `seats_available` while the map has
     enough free seats to just book."""
     show, _, _, _ = await load(db, show_id, now)
-    if (found := await _mine(db, show.id, user)) is not None:
+    sid, uid = show.id, user.id  # plain values: a rollback below expires the objects
+    if (found := await _mine(db, sid, uid)) is not None:
         return await entry_out(db, found)
     if redis is None:
         raise ApiError("unavailable", "The waitlist is unavailable right now. Try again shortly.")
-    if await _free_count(db, redis, show, now) >= seats:
+    free, mine_held = await _free_count(db, redis, show, now, holder)
+    if free >= seats or mine_held:
         raise ApiError(
             "seats_available", "There are seats free for this show. Pick them on the map.",
             status=409,
@@ -304,7 +322,7 @@ async def join(
         await db.commit()
     except IntegrityError:  # a double tap: the first one's entry
         await db.rollback()
-        entry = await _mine(db, show.id, user)  # type: ignore[assignment]
+        entry = await _mine(db, sid, uid)  # type: ignore[assignment]
         assert entry is not None
     await nudge(app, db, redis, show.id, now=now)  # seats may have freed since the read above
     await db.refresh(entry)
@@ -324,13 +342,22 @@ async def _own(db: AsyncSession, entry_id: str, user: User) -> WaitlistEntry:
 
 
 async def claim(
-    db: AsyncSession, redis: Redis, entry_id: str, user: User, *, to: str, now: datetime
+    db: AsyncSession, redis: Redis, entry_id: str, user: User, *, to: str, net: str, now: datetime
 ) -> Claimed:
     """The offered seats become the customer's own hold (`to`), with the time left on the offer."""
     entry = await _own(db, entry_id, user)
     seats = entry.offered_seats or []
     live = entry.status == "offered" and entry.offered_until and entry.offered_until > now
-    if not live or not await holds.transfer(redis, entry.show_id, holder(entry.id), to, seats):
+    moved = (
+        await holds.transfer(redis, entry.show_id, holder(entry.id), to, seats, net) if live else 0
+    )
+    if moved < 0:
+        await db.commit()
+        raise ApiError(
+            "holding_seats", "Let go of the seats you're holding for this show first, then claim.",
+            status=409,
+        )  # fmt: skip
+    if not moved:
         if entry.status == "offered":
             entry.status = "lapsed"
         await db.commit()
@@ -455,7 +482,7 @@ async def ensure_demo(
         batch.order([seat], tier, prices[tier], booker, now - timedelta(hours=i % 30 + 1))
     await batch.insert(db)
 
-    entry = await _mine(db, show.id, customer)
+    entry = await _mine(db, show.id, customer.id)
     if entry is None:
         entry = WaitlistEntry(
             show_id=show.id, user_id=customer.id, seats=DEMO_SEATS, created_at=show.created_at
@@ -491,8 +518,10 @@ async def ensure_demo(
             )
         )
         if len(ids) == take:
+            await show_lock(db, show.id)  # held until offer_next commits: nobody browsing gets them
             await db.execute(delete(Order).where(Order.id.in_(ids)))
             break
+    show_id = show.id
+    await offer_next(app, db, redis, show_id, now=now)
     await db.commit()
-    await holds.announce(redis, show.id, "s")
-    await offer_next(app, db, redis, show.id, now=now)
+    await holds.announce(redis, show_id, "s")

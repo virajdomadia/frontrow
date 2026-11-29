@@ -12,7 +12,8 @@ from app.db import get_session
 from app.redis import optional_redis, require_redis
 from app.schemas.v3 import Claimed, JoinWaitlist, ReviewIn, ReviewOut, ShowWaitlist, WaitlistOut
 from app.services import reviews, waitlist
-from app.services.auth import Auth, holder_of, optional_auth, require_auth
+from app.services.auth import Auth, client_ip, holder_of, optional_auth, require_auth
+from app.services.shows import net_of
 
 router = APIRouter(tags=["reviews and waitlist"])
 
@@ -51,7 +52,10 @@ async def show_waitlist(
     """Can this show be waitlisted now, how many wait, and the caller's own place or offer."""
     now = _now(response)
     user = auth.user if auth else None
-    return await waitlist.show_waitlist(request.app, db, redis, show_id, user, now=now)
+    holder = holder_of(request, response, auth, create=False)
+    return await waitlist.show_waitlist(
+        request.app, db, redis, show_id, user, holder=holder, now=now
+    )
 
 
 @router.post(
@@ -66,13 +70,19 @@ async def join_waitlist(
 ) -> WaitlistOut:  # fmt: skip
     """Join a sold-out show's waitlist for N seats (the same place again if already in line)."""
     now = _now(response)
-    return await waitlist.join(request.app, db, redis, show_id, auth.user, body.seats, now=now)
+    holder = holder_of(request, response, auth, create=False)
+    return await waitlist.join(
+        request.app, db, redis, show_id, auth.user, body.seats, holder=holder, now=now
+    )
 
 
 @router.post(
     "/waitlist/{entry_id}/claim",
     response_model=Claimed,
-    responses={410: {"description": "`offer_lapsed`"}},
+    responses={
+        409: {"description": "`holding_seats`"},
+        410: {"description": "`offer_lapsed`"},
+    },
 )
 async def claim(
     entry_id: str,
@@ -86,7 +96,8 @@ async def claim(
     now = _now(response)
     to = holder_of(request, response, auth, create=True)
     assert to is not None
-    return await waitlist.claim(db, redis, entry_id, auth.user, to=to, now=now)
+    net = net_of(client_ip(request, request.app.state.settings))
+    return await waitlist.claim(db, redis, entry_id, auth.user, to=to, net=net, now=now)
 
 
 @router.delete("/waitlist/{entry_id}", status_code=204)

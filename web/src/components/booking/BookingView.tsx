@@ -306,6 +306,7 @@ export function BookingView({ show, layout, snapshot: initial }: { show: ShowDet
         <WaitlistPanel
           showId={show.id}
           seats={count ?? 2}
+          offset={offset}
           onClaimed={(claimed) => {
             // The offer's seats are this browser's hold now, with the offer's clock.
             setSelected(claimed.seat_ids);

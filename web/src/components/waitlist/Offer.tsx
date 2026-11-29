@@ -11,14 +11,17 @@ export function Offer({
   onClaim,
   onLapse,
   heading,
+  offset = 0,
 }: {
   place: WaitlistPlace;
   busy: boolean;
   onClaim: () => void;
   onLapse: () => void;
   heading?: string;
+  /** Server minus client clock, ms (the seat map knows it), so Claim ends when the hold does. */
+  offset?: number;
 }) {
-  const clock = useCountdown(place.offered_until, 0, { onZero: onLapse });
+  const clock = useCountdown(place.offered_until, offset, { onZero: onLapse });
   return (
     <div role="status" className="grid gap-3 rounded-card border-2 border-red-dark/70 bg-paper px-4 py-3.5 text-ink sm:flex sm:items-center sm:justify-between">
       <div className="grid gap-0.5">

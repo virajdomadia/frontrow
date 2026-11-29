@@ -14,7 +14,17 @@ const POLL_MS = 15_000; // a read also makes the offer when seats came free (no 
  * C13 · The waitlist on a sold-out seat map: join for N seats, your place in line, and an offer
  * to claim with its countdown. Renders nothing while the show has seats to pick.
  */
-export function WaitlistPanel({ showId, seats, onClaimed }: { showId: string; seats: number; onClaimed: (c: Claimed) => void }) {
+export function WaitlistPanel({
+  showId,
+  seats,
+  offset,
+  onClaimed,
+}: {
+  showId: string;
+  seats: number;
+  offset: number;
+  onClaimed: (c: Claimed) => void;
+}) {
   const [state, setState] = useState<ShowWaitlist | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -56,13 +66,14 @@ export function WaitlistPanel({ showId, seats, onClaimed }: { showId: string; se
       <div className="mt-3 grid gap-1">
         <Offer
           place={mine}
+          offset={offset}
           busy={busy}
           onLapse={() => void load()}
           onClaim={() =>
             act(async () => {
               const claimed = await send<Claimed>("POST", `/waitlist/${mine.id}/claim`);
               onClaimed(claimed);
-              setState({ ...state, mine: null });
+              setState({ ...state, mine: null, can_join: false }); // holding seats now: book them
             })
           }
         />
