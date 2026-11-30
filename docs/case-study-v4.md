@@ -22,7 +22,10 @@ Offline is fine, but the numbers must stay honest:
 - On the phone side, tests prove the hash and the signature match the server byte for byte, a tampered list is refused, and pending is never counted as confirmed.
 - A replay script runs two simulated phones against the real api using the app's own logic, and the video shows two real phones doing it in airplane mode.
 
-## What I'd do differently, and what I left out
-I cut the plan from 20 hours to 10: customers already book on the website, so rebuilding that in React Native would have proved nothing new. The honest limit is that two offline phones can each let one ticket in. No offline design prevents that; this one makes it visible and counts it once.
+## Try it
+Open the app, tap **Demo theatre owner**, then **Door**. Eight demo tickets sit above the camera: scan them with a second phone, or tap Scan. Scan one twice and it says "Already checked in". Turn on airplane mode and keep scanning: the counter shows "pending sync" until the signal is back. The demo tickets live in a sandbox business with its own show, walled off from real cinemas, tickets and money, and it resets itself after 15 idle minutes.
 
-**Stack:** Expo (React Native) · SQLite on the phone · FastAPI · Postgres · Ed25519 (`cryptography` on the server, `tweetnacl` on the phone).
+## What I'd do differently, and what I left out
+I first cut the plan to the door alone, then built the rest of the app on top: customers book on the same live seat map as the website (its pure seat-map code is shared, not ported), keep their tickets offline and get push. The honest limit stays: two offline phones can each let one ticket in. No offline design prevents that; this one makes it visible and counts it once.
+
+**Stack:** Expo (React Native) · SQLite on the phone · FastAPI · Postgres · Ed25519 (`cryptography` on the server, `tweetnacl` on the phone) · Expo push.

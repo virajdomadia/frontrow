@@ -22,6 +22,11 @@ You need two Android phones with Expo Go (or the APK), a laptop, and a second sc
 5. The app, from `mobile/`: `.env.local` with `EXPO_PUBLIC_API_URL=http://192.168.1.10:8002`, then `npx expo start`. Scan the terminal QR with Expo Go on **both** phones.
 6. On both phones, sign in as `usher@rehearsal.example` (a code each; they're in the api log), open **Door** and pick the rehearsal show. Each phone says **Offline list saved at HH:MM, N tickets**.
 
+**Option C: the demo door (no account, no local api; once v4 is deployed)**
+1. Both phones: open the app, tap **Demo theatre owner**, then **Door**. Both show the same demo show and eight demo tickets, and each saves its offline list. If a demo ticket is already in, tap **Reset the demo door** once.
+2. For the QR codes, open the app on a third phone (or `npx expo start --web` on a laptop) as the demo owner: its Door shows the same demo tickets' QR codes, large enough to scan.
+3. Record the shot list below with demo ticket A1 as "ticket 1". It works the same, and nobody needs a cinema account.
+
 **Option B: the live site** (once SMTP and `SCAN_LIST_SIGNING_KEY` are set and the APK is built). The same steps, with a real cinema account and a counter sale on the live site for the QR codes.
 
 ## 1. Shot list
@@ -52,4 +57,5 @@ It downloads and verifies the list twice (an edited copy is refused), lets the s
 - **"No offline list"**: the phone was never online on that show. Go online, open Door, pick the show.
 - **"The scan list didn't verify"**: the app was built with a different `EXPO_PUBLIC_SCAN_LIST_KEY` than the api's `SCAN_LIST_SIGNING_KEY`. For the local api, leave both unset (development key).
 - **Codes don't arrive**: locally they're in the api log, and only one code a minute per email.
+- **The demo door shows tickets already in**: another visitor used it in the last 15 minutes. Tap Reset the demo door.
 - **The phone can't reach the api**: same wifi, `--host 0.0.0.0`, and Windows Firewall allowing Python on private networks.
