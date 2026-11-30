@@ -1,6 +1,7 @@
 import * as SecureStore from "expo-secure-store";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Platform } from "react-native";
+import { clearWallet } from "@/wallet/store";
 import { ApiError, call, type Me, type Token } from "./api";
 
 const KEY = "frontrow.session";
@@ -64,6 +65,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     if (token) await call("/auth/token", { method: "DELETE", token }).catch(() => undefined);
     await store.clear();
+    await clearWallet().catch(() => undefined); // the next person on this phone doesn't get your tickets
     setToken(null);
     setMe(null);
   }, [token]);
