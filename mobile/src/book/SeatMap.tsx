@@ -6,10 +6,10 @@ import { color, font, radius } from "@/lib/theme";
 import { Chip, s } from "@/lib/ui";
 import { gesture, isTap, type Touch } from "./logic";
 
-export type Look = "free" | "mine" | "held" | "sold" | "off";
+export type Look = "free" | "mine" | "held" | "sold" | "off" | "blocked";
 
 const fill = (look: Look, tier: TierToken) =>
-  look === "mine" ? color.ink : look === "held" ? color.held : look === "sold" || look === "off" ? color.plum3 : color[tier === "mint" ? "mint" : tier];
+  look === "mine" ? color.ink : look === "held" ? color.held : look === "blocked" ? color.amber : look === "sold" || look === "off" ? color.plum3 : color[tier];
 
 /**
  * The hall on a phone: the web's seat-map core places the seats and finds the one under a tap;
@@ -138,7 +138,7 @@ function SeatList({ index, lookOf, onTap }: { index: SeatIndex; lookOf: (id: str
   return (
     <ScrollView contentContainerStyle={{ gap: 12, paddingBottom: 12 }}>
       {index.rows.map((row) => {
-        const open = row.seats.filter((id) => ["free", "mine"].includes(lookOf(id)));
+        const open = row.seats.filter((id) => ["free", "mine", "blocked"].includes(lookOf(id)));
         if (open.length === 0) return null;
         return (
           <View key={`${row.section}-${row.label}`} style={{ gap: 6 }}>

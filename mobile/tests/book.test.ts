@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import QRCode from "qrcode";
-import { gesture, isTap, payMode, qrRuns, reminderAt } from "../src/book/logic.ts";
+import { gesture, isTap, payMode, qrRuns, reminderAt, tillKey } from "../src/book/logic.ts";
 import { pickTogether } from "../../web/src/components/booking/holds.ts";
 
 const view = { w: 300, h: 300 };
@@ -61,4 +61,13 @@ test("the hold reminder fires 2 minutes before the hold ends, on the phone's clo
   assert.equal(reminderAt("2026-11-30T14:10:00Z", now, 30_000)?.toISOString(), "2026-11-30T14:07:30.000Z");
   assert.equal(reminderAt("2026-11-30T14:01:30Z", now), null); // under 2 minutes left: too late
   assert.equal(reminderAt("garbage", now), null);
+});
+
+test("a counter sale retried with the same seats reuses its key; new seats get a new one", () => {
+  let n = 0;
+  const fresh = () => `key${++n}aaaaa`;
+  const first = tillKey(null, ["b", "a"], fresh);
+  assert.equal(first.key, "key1aaaaa");
+  assert.equal(tillKey(first, ["a", "b"], fresh), first); // the answer was lost: same sale again
+  assert.equal(tillKey(first, ["a", "c"], fresh).key, "key2aaaaa");
 });

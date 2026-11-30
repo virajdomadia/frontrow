@@ -66,3 +66,14 @@ export function reminderAt(expiresAt: string, now: number, offset = 0): Date | n
   const at = Date.parse(expiresAt) - offset - 120_000;
   return Number.isFinite(at) && at > now ? new Date(at) : null;
 }
+
+export type Till = { key: string; seats: string } | null;
+
+/**
+ * The counter sale's idempotency key: the same seats retried after a lost answer send the same
+ * key (so the api returns the first sale, never a second one); different seats get a new key.
+ */
+export function tillKey(prev: Till, picked: string[], fresh: () => string): { key: string; seats: string } {
+  const seats = [...picked].sort().join();
+  return prev?.seats === seats ? prev : { key: fresh(), seats };
+}
