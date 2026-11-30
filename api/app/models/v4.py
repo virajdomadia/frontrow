@@ -1,5 +1,6 @@
-"""v4 (M5b): door scans synced from phones that were offline. The ticket's `checked_in_at` stays
-the one truth for "admitted"; a row here records each offline scan and what the server decided."""
+"""v4: door scans synced from phones that were offline (M5b) and the phones push goes to (M4).
+The ticket's `checked_in_at` stays the one truth for "admitted"; a checkin row records each
+offline scan and what the server decided."""
 
 import uuid
 from datetime import datetime
@@ -32,3 +33,19 @@ class Checkin(UuidMixin, CreatedMixin, Base):
     device: Mapped[str] = mapped_column(Text, nullable=False)
     scanned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class DeviceToken(UuidMixin, CreatedMixin, Base):
+    """A phone's Expo push token (M4). One row per phone: registering it again moves it to the
+    account signed in now. `sid` is the app session that registered it, so a shared demo
+    account's pushes reach only the phone whose session caused them."""
+
+    __tablename__ = "device_tokens"
+    __table_args__ = (CheckConstraint("platform in ('android', 'ios')", name="platform"),)
+
+    token: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    sid: Mapped[str | None] = mapped_column(Text)
+    platform: Mapped[str] = mapped_column(Text, nullable=False)

@@ -11,13 +11,14 @@ from app.models.films import Film, FilmRequest
 from app.models.orders import EmailOutbox, Order, OrderSeat, StaffAction, Ticket, WebhookEvent
 from app.models.shows import BlockedSeat, Show, ShowPrice, ShowSchedule
 from app.models.v3 import Payout, Review, WaitlistEntry
-from app.models.v4 import Checkin
+from app.models.v4 import Checkin, DeviceToken
 
 __all__ = [
     "Base",
     "BlockedSeat",
     "Business",
     "Checkin",
+    "DeviceToken",
     "BusinessMember",
     "Cinema",
     "EmailOutbox",

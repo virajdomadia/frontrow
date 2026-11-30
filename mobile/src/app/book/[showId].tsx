@@ -8,6 +8,7 @@ import { SeatMap, type Look } from "@/book/SeatMap";
 import { Waitlist } from "@/book/Waitlist";
 import { ApiError, call, type Schemas } from "@/lib/api";
 import { certNote, istDay, istTime, rupees } from "@/lib/format";
+import { cancelHoldReminder, remindHold } from "@/lib/push";
 import { useSession } from "@/lib/session";
 import { color, font } from "@/lib/theme";
 import { Body, Button, Chip, s } from "@/lib/ui";
@@ -135,6 +136,12 @@ export default function Book() {
     },
     [index, lookOf, selected, count, nameOf, setHolds],
   );
+
+  useEffect(() => {
+    // "2 minutes left on your hold", scheduled on the phone, moved whenever the hold changes
+    if (selected.length && expiresAt) void remindHold(expiresAt, offset, `/book/${showId}`);
+    else void cancelHoldReminder();
+  }, [selected.length, expiresAt, offset, showId]);
 
   const left = remainingMs(expiresAt, now, offset);
   useEffect(() => {

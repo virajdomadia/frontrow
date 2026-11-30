@@ -72,3 +72,16 @@ class Token(ApiModel):
     token: str = Field(description="Send as `Authorization: Bearer <token>`.")
     expires_at: datetime
     me: Me
+
+
+class DeviceIn(ApiModel):
+    token: str = Field(
+        max_length=256,
+        pattern=r"^Expo(nent)?PushToken\[[A-Za-z0-9_\-]{1,200}\]$",
+        description="The phone's Expo push token.",
+    )
+    platform: Literal["android", "ios"]
+
+
+class DeviceOut(ApiModel):
+    token: str = Field(max_length=256)

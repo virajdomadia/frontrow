@@ -6,6 +6,7 @@ import { mmss } from "../../../../web/src/components/booking/holds.ts";
 import { browserCheckout, modeOf, payNative, payWeb, type Paid } from "@/book/pay";
 import { ApiError, call, type Schemas } from "@/lib/api";
 import { istDay, istTime, rupees } from "@/lib/format";
+import { cancelHoldReminder, remindHold } from "@/lib/push";
 import { useSession } from "@/lib/session";
 import { color, font } from "@/lib/theme";
 import { Body, Button, s } from "@/lib/ui";
@@ -58,6 +59,12 @@ export default function Pay() {
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => (clearInterval(t), clearInterval(tick));
   }, [load]);
+
+  const holdEnds = order?.status === "pending" ? (order.hold_expires_at ?? order.pay_by) : null;
+  useEffect(() => {
+    if (holdEnds) void remindHold(holdEnds, 0, `/pay/${orderId}`);
+    else void cancelHoldReminder();
+  }, [holdEnds, orderId]);
 
   // Back from the website's checkout (Expo Go) with the payment in the link.
   useEffect(() => {

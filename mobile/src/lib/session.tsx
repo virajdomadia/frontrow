@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { Platform } from "react-native";
 import { clearWallet } from "@/wallet/store";
 import { ApiError, call, type Me, type Token } from "./api";
+import { cancelHoldReminder, forgetPush } from "./push";
 
 const KEY = "frontrow.session";
 // expo-secure-store has no web build; `expo start --web` keeps the session for the tab only.
@@ -63,6 +64,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    await forgetPush(token);
+    await cancelHoldReminder();
     if (token) await call("/auth/token", { method: "DELETE", token }).catch(() => undefined);
     await store.clear();
     await clearWallet().catch(() => undefined); // the next person on this phone doesn't get your tickets

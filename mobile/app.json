@@ -43,6 +43,12 @@
           "imageWidth": 160,
           "backgroundColor": "#2A0B1E"
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#7E1A22"
+        }
       ]
     ],
     "scheme": "frontrow",
