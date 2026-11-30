@@ -60,7 +60,7 @@ export default function Staff() {
         ) : !error ? (
           <Body muted>Loading today's numbers...</Body>
         ) : null}
-        <Body muted>Approvals, support and payouts are on the website's staff area.</Body>
+        <Body muted>Catalogue, refunds, payouts and moderation are on the website's staff area.</Body>
         <Button
           label="Sign out"
           kind="quiet"
