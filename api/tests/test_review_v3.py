@@ -275,7 +275,8 @@ async def test_refund_after_payout_is_clawed_back_to_the_paisa(
     await seed(db_engine, now=now, staff=STAFF)
     found = await orbit_show(db)
     free = found.free["classic"]
-    w3 = monday(ist_today(now)) - timedelta(weeks=1)
+    # Two weeks back: the seed's own sales go up to 2.5 days back, into last week on Mon-Wed.
+    w3 = monday(ist_today(now)) - timedelta(weeks=2)
     w2, w1 = w3 - timedelta(weeks=1), w3 - timedelta(weeks=2)
     first = await sell(
         db, found.show.id, free[:1], 17_337, at_ist(w1 + timedelta(days=2), time(19))
