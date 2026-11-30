@@ -1,8 +1,11 @@
-import { Tabs } from "expo-router";
+import { Redirect, Tabs } from "expo-router";
+import { useSession } from "@/lib/session";
 import { color, font } from "@/lib/theme";
 
 /** Theatre owner tabs. Setup, scheduling, reports and payouts stay on the website. */
 export default function OwnerTabs() {
+  const { token } = useSession();
+  if (!token) return <Redirect href="/sign-in" />;
   return (
     <Tabs
       screenOptions={{

@@ -162,6 +162,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/checkins/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sync Checkins
+         * @description A phone's offline scans, in its order. Idempotent per `client_scan_id`; the first scan
+         *     of a ticket to reach the server is `confirmed`, later ones `duplicate_flagged`.
+         */
+        post: operations["sync_checkins_checkins_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/demo/hall": {
         parameters: {
             query?: never;
@@ -777,6 +798,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/owner/shows/{show_id}/flagged": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Flagged
+         * @description Offline scans the server didn't confirm (a ticket already in, or refunded since).
+         */
+        get: operations["flagged_owner_shows__show_id__flagged_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/owner/shows/{show_id}/scan-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Scan List
+         * @description The show's tickets for a phone to check offline, signed with Ed25519. Each ticket is a
+         *     hash of its QR token, never the token. 503 `scan_list_unavailable` until the key is set.
+         */
+        get: operations["scan_list_owner_shows__show_id__scan_list_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/owner/shows/{show_id}/seats": {
         parameters: {
             query?: never;
@@ -829,6 +891,26 @@ export interface paths {
          * @description Every show today with fill, today's tickets and revenue, and the latest sales.
          */
         get: operations["today_owner_today_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scan-list/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Scan Key
+         * @description The public key scan lists are signed with (the app has its own pinned copy).
+         */
+        get: operations["scan_key_scan_list_key_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2005,6 +2087,46 @@ export interface components {
             /** Versions */
             versions: components["schemas"]["Version"][];
         };
+        /** Flagged */
+        Flagged: {
+            /** Admitted */
+            admitted: number;
+            /** Flagged */
+            flagged: components["schemas"]["FlaggedScan"][];
+            /**
+             * Show Id
+             * Format: uuid
+             */
+            show_id: string;
+            /** Sold */
+            sold: number;
+        };
+        /** FlaggedScan */
+        FlaggedScan: {
+            /**
+             * Client Scan Id
+             * Format: uuid
+             */
+            client_scan_id: string;
+            /** Device */
+            device: string;
+            /** First In At */
+            first_in_at: string | null;
+            /** Name */
+            name: string | null;
+            /**
+             * Scanned At
+             * Format: date-time
+             */
+            scanned_at: string;
+            /** Seat */
+            seat: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "duplicate_flagged" | "rejected";
+        };
         /**
          * GridKnobs
          * @description Straight rows, one centre aisle, tiers by row band (a cinema screen).
@@ -2306,6 +2428,31 @@ export interface components {
             past: components["schemas"]["TicketGroup"][];
             /** Upcoming */
             upcoming: components["schemas"]["TicketGroup"][];
+        };
+        /** OfflineScan */
+        OfflineScan: {
+            /**
+             * Client Scan Id
+             * Format: uuid
+             * @description Made on the phone per scan; a resend is a no-op.
+             */
+            client_scan_id: string;
+            /**
+             * Scanned At
+             * Format: date-time
+             * @description The phone's clock when the door let them in.
+             */
+            scanned_at: string;
+            /**
+             * Show Id
+             * Format: uuid
+             */
+            show_id: string;
+            /**
+             * Ticket Id
+             * Format: uuid
+             */
+            ticket_id: string;
         };
         /** Order */
         Order: {
@@ -3031,6 +3178,16 @@ export interface components {
             /** Tickets */
             tickets: number;
         };
+        /** ScanKey */
+        ScanKey: {
+            /**
+             * Key
+             * @description Ed25519 public key, base64 (32 bytes).
+             */
+            key: string;
+            /** Key Id */
+            key_id: string;
+        };
         /** ScreenIn */
         ScreenIn: {
             /** Formats */
@@ -3098,6 +3255,18 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /** ShowCount */
+        ShowCount: {
+            /** Admitted */
+            admitted: number;
+            /**
+             * Show Id
+             * Format: uuid
+             */
+            show_id: string;
+            /** Sold */
+            sold: number;
         };
         /** ShowDetail */
         ShowDetail: {
@@ -3242,6 +3411,24 @@ export interface components {
             mine: components["schemas"]["WaitlistOut"] | null;
             /** Waiting */
             waiting: number;
+        };
+        /** SignedScanList */
+        SignedScanList: {
+            /**
+             * Key Id
+             * @description Which key signed it (first 16 hex of sha256(public key)).
+             */
+            key_id: string;
+            /**
+             * Payload
+             * @description JSON, kept as sent: {v, show, issued_at, valid_until, sold, tickets[{id, h, seat, name, in_at}]}. `h` = base64url(sha512(QR token))[:16 bytes], never the token.
+             */
+            payload: string;
+            /**
+             * Signature
+             * @description Ed25519 over the payload's UTF-8 bytes, base64.
+             */
+            signature: string;
         };
         /**
          * StaffActionOut
@@ -3646,6 +3833,44 @@ export interface components {
              * @enum {string}
              */
             template: "stalls_balcony";
+        };
+        /** SyncIn */
+        SyncIn: {
+            /**
+             * Device
+             * @description Which phone (flagged list).
+             */
+            device: string;
+            /** Scans */
+            scans: components["schemas"]["OfflineScan"][];
+        };
+        /** SyncOut */
+        SyncOut: {
+            /** Results */
+            results: components["schemas"]["SyncResult"][];
+            /** Shows */
+            shows: components["schemas"]["ShowCount"][];
+        };
+        /** SyncResult */
+        SyncResult: {
+            /**
+             * Client Scan Id
+             * Format: uuid
+             */
+            client_scan_id: string;
+            /**
+             * First In At
+             * @description When the ticket was admitted.
+             */
+            first_in_at?: string | null;
+            /** Seat */
+            seat?: string | null;
+            /**
+             * Status
+             * @description `confirmed`: the first scan of the ticket the server saw. `duplicate_flagged`: the ticket was already in. `rejected`: no such ticket for the show (refunded after the list was made).
+             * @enum {string}
+             */
+            status: "confirmed" | "duplicate_flagged" | "rejected";
         };
         /** TicketBundle */
         TicketBundle: {
@@ -4093,6 +4318,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CheckInResult"];
+                };
+            };
+            /** @description Error envelope (06 §C) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    sync_checkins_checkins_sync_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SyncIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncOut"];
                 };
             };
             /** @description Error envelope (06 §C) */
@@ -5388,6 +5646,68 @@ export interface operations {
             };
         };
     };
+    flagged_owner_shows__show_id__flagged_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                show_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Flagged"];
+                };
+            };
+            /** @description Error envelope (06 §C) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    scan_list_owner_shows__show_id__scan_list_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                show_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignedScanList"];
+                };
+            };
+            /** @description Error envelope (06 §C) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
     show_seats_owner_shows__show_id__seats_get: {
         parameters: {
             query?: never;
@@ -5464,6 +5784,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OwnerToday"];
+                };
+            };
+            /** @description Error envelope (06 §C) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    scan_key_scan_list_key_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanKey"];
                 };
             };
             /** @description Error envelope (06 §C) */

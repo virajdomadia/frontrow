@@ -1583,6 +1583,109 @@
         "title": "FilmShows",
         "type": "object"
       },
+      "Flagged": {
+        "properties": {
+          "admitted": {
+            "title": "Admitted",
+            "type": "integer"
+          },
+          "flagged": {
+            "items": {
+              "$ref": "#/components/schemas/FlaggedScan"
+            },
+            "title": "Flagged",
+            "type": "array"
+          },
+          "show_id": {
+            "format": "uuid",
+            "title": "Show Id",
+            "type": "string"
+          },
+          "sold": {
+            "title": "Sold",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "show_id",
+          "admitted",
+          "sold",
+          "flagged"
+        ],
+        "title": "Flagged",
+        "type": "object"
+      },
+      "FlaggedScan": {
+        "properties": {
+          "client_scan_id": {
+            "format": "uuid",
+            "title": "Client Scan Id",
+            "type": "string"
+          },
+          "device": {
+            "title": "Device",
+            "type": "string"
+          },
+          "first_in_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First In At"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "scanned_at": {
+            "format": "date-time",
+            "title": "Scanned At",
+            "type": "string"
+          },
+          "seat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seat"
+          },
+          "status": {
+            "enum": [
+              "duplicate_flagged",
+              "rejected"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_scan_id",
+          "status",
+          "seat",
+          "name",
+          "device",
+          "scanned_at",
+          "first_in_at"
+        ],
+        "title": "FlaggedScan",
+        "type": "object"
+      },
       "GridKnobs": {
         "description": "Straight rows, one centre aisle, tiers by row band (a cinema screen).",
         "properties": {
@@ -2215,6 +2318,40 @@
           "past"
         ],
         "title": "MyTickets",
+        "type": "object"
+      },
+      "OfflineScan": {
+        "properties": {
+          "client_scan_id": {
+            "description": "Made on the phone per scan; a resend is a no-op.",
+            "format": "uuid",
+            "title": "Client Scan Id",
+            "type": "string"
+          },
+          "scanned_at": {
+            "description": "The phone's clock when the door let them in.",
+            "format": "date-time",
+            "title": "Scanned At",
+            "type": "string"
+          },
+          "show_id": {
+            "format": "uuid",
+            "title": "Show Id",
+            "type": "string"
+          },
+          "ticket_id": {
+            "format": "uuid",
+            "title": "Ticket Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_scan_id",
+          "show_id",
+          "ticket_id",
+          "scanned_at"
+        ],
+        "title": "OfflineScan",
         "type": "object"
       },
       "Order": {
@@ -3731,6 +3868,25 @@
         "title": "SalesReport",
         "type": "object"
       },
+      "ScanKey": {
+        "properties": {
+          "key": {
+            "description": "Ed25519 public key, base64 (32 bytes).",
+            "title": "Key",
+            "type": "string"
+          },
+          "key_id": {
+            "title": "Key Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "key_id"
+        ],
+        "title": "ScanKey",
+        "type": "object"
+      },
       "ScreenIn": {
         "properties": {
           "formats": {
@@ -3919,6 +4075,30 @@
           "address"
         ],
         "title": "ShowCinema",
+        "type": "object"
+      },
+      "ShowCount": {
+        "properties": {
+          "admitted": {
+            "title": "Admitted",
+            "type": "integer"
+          },
+          "show_id": {
+            "format": "uuid",
+            "title": "Show Id",
+            "type": "string"
+          },
+          "sold": {
+            "title": "Sold",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "show_id",
+          "admitted",
+          "sold"
+        ],
+        "title": "ShowCount",
         "type": "object"
       },
       "ShowDetail": {
@@ -4243,6 +4423,32 @@
           "mine"
         ],
         "title": "ShowWaitlist",
+        "type": "object"
+      },
+      "SignedScanList": {
+        "properties": {
+          "key_id": {
+            "description": "Which key signed it (first 16 hex of sha256(public key)).",
+            "title": "Key Id",
+            "type": "string"
+          },
+          "payload": {
+            "description": "JSON, kept as sent: {v, show, issued_at, valid_until, sold, tickets[{id, h, seat, name, in_at}]}. `h` = base64url(sha512(QR token))[:16 bytes], never the token.",
+            "title": "Payload",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Ed25519 over the payload's UTF-8 bytes, base64.",
+            "title": "Signature",
+            "type": "string"
+          }
+        },
+        "required": [
+          "payload",
+          "signature",
+          "key_id"
+        ],
+        "title": "SignedScanList",
         "type": "object"
       },
       "StaffActionOut": {
@@ -5191,6 +5397,105 @@
         "title": "StallsBalconyKnobs",
         "type": "object"
       },
+      "SyncIn": {
+        "properties": {
+          "device": {
+            "description": "Which phone (flagged list).",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Device",
+            "type": "string"
+          },
+          "scans": {
+            "items": {
+              "$ref": "#/components/schemas/OfflineScan"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Scans",
+            "type": "array"
+          }
+        },
+        "required": [
+          "device",
+          "scans"
+        ],
+        "title": "SyncIn",
+        "type": "object"
+      },
+      "SyncOut": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SyncResult"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "shows": {
+            "items": {
+              "$ref": "#/components/schemas/ShowCount"
+            },
+            "title": "Shows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "results",
+          "shows"
+        ],
+        "title": "SyncOut",
+        "type": "object"
+      },
+      "SyncResult": {
+        "properties": {
+          "client_scan_id": {
+            "format": "uuid",
+            "title": "Client Scan Id",
+            "type": "string"
+          },
+          "first_in_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the ticket was admitted.",
+            "title": "First In At"
+          },
+          "seat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seat"
+          },
+          "status": {
+            "description": "`confirmed`: the first scan of the ticket the server saw. `duplicate_flagged`: the ticket was already in. `rejected`: no such ticket for the show (refunded after the list was made).",
+            "enum": [
+              "confirmed",
+              "duplicate_flagged",
+              "rejected"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_scan_id",
+          "status"
+        ],
+        "title": "SyncResult",
+        "type": "object"
+      },
       "TicketBundle": {
         "properties": {
           "emailed": {
@@ -5934,6 +6239,48 @@
           }
         },
         "summary": "Check In",
+        "tags": [
+          "theatre owner"
+        ]
+      }
+    },
+    "/checkins/sync": {
+      "post": {
+        "description": "A phone's offline scans, in its order. Idempotent per `client_scan_id`; the first scan\nof a ticket to reach the server is `confirmed`, later ones `duplicate_flagged`.",
+        "operationId": "sync_checkins_checkins_sync_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (06 §C)"
+          }
+        },
+        "summary": "Sync Checkins",
         "tags": [
           "theatre owner"
         ]
@@ -7679,6 +8026,92 @@
         ]
       }
     },
+    "/owner/shows/{show_id}/flagged": {
+      "get": {
+        "description": "Offline scans the server didn't confirm (a ticket already in, or refunded since).",
+        "operationId": "flagged_owner_shows__show_id__flagged_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "show_id",
+            "required": true,
+            "schema": {
+              "title": "Show Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Flagged"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (06 §C)"
+          }
+        },
+        "summary": "Flagged",
+        "tags": [
+          "theatre owner"
+        ]
+      }
+    },
+    "/owner/shows/{show_id}/scan-list": {
+      "get": {
+        "description": "The show's tickets for a phone to check offline, signed with Ed25519. Each ticket is a\nhash of its QR token, never the token. 503 `scan_list_unavailable` until the key is set.",
+        "operationId": "scan_list_owner_shows__show_id__scan_list_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "show_id",
+            "required": true,
+            "schema": {
+              "title": "Show Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedScanList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (06 §C)"
+          }
+        },
+        "summary": "Scan List",
+        "tags": [
+          "theatre owner"
+        ]
+      }
+    },
     "/owner/shows/{show_id}/seats": {
       "get": {
         "description": "The owner's live map of any of their shows (public or not): sold, blocked and held.",
@@ -7785,6 +8218,38 @@
           }
         },
         "summary": "Today",
+        "tags": [
+          "theatre owner"
+        ]
+      }
+    },
+    "/scan-list/key": {
+      "get": {
+        "description": "The public key scan lists are signed with (the app has its own pinned copy).",
+        "operationId": "scan_key_scan_list_key_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanKey"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (06 §C)"
+          }
+        },
+        "summary": "Scan Key",
         "tags": [
           "theatre owner"
         ]

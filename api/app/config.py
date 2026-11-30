@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     session_secret: SecretStr | None = None
     ticket_secret: SecretStr | None = None
     code_ttl_seconds: int = 600  # sign-in code life (R1)
+    # v4 M5b: Ed25519 key that signs the door's offline scan lists (64 hex chars = the 32-byte
+    # seed; `openssl rand -hex 32`). Unset → a development-only key, refused on a deployment.
+    scan_list_signing_key: SecretStr | None = None
     # Shared with the web tier, which forwards the visitor's address with it (auth.client_ip).
     proxy_secret: SecretStr | None = None
 

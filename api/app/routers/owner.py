@@ -43,8 +43,9 @@ from app.schemas.owner import (
 )
 from app.schemas.shows import SeatState
 from app.schemas.v3 import Heatmap, OwnerWeek, SalesReport
+from app.schemas.v4 import Flagged, ScanKey, SignedScanList, SyncIn, SyncOut
 from app.services import auth as auth_svc
-from app.services import boxoffice, holds, money, waitlist
+from app.services import boxoffice, holds, money, scanlist, waitlist
 from app.services import orders as order_svc
 from app.services import owner as svc
 from app.services import shows as seat_svc
@@ -230,6 +231,42 @@ async def check_in(
         show_id=body.show_id,
         now=_now(response),
     )
+
+
+# --- v4 M5b: offline door scans -----------------------------------------------------------------
+
+
+@router.get("/shows/{show_id}/scan-list", response_model=SignedScanList)
+async def scan_list(
+    show_id: str, request: Request, response: Response, db: Db, owner: Writer
+) -> SignedScanList:
+    """The show's tickets for a phone to check offline, signed with Ed25519. Each ticket is a
+    hash of its QR token, never the token. 503 `scan_list_unavailable` until the key is set."""
+    return await scanlist.scan_list(
+        db, request.app.state.settings, owner.business, show_id, _now(response)
+    )
+
+
+@router.get("/shows/{show_id}/flagged", response_model=Flagged)
+async def flagged(show_id: str, response: Response, db: Db, owner: Writer) -> Flagged:
+    """Offline scans the server didn't confirm (a ticket already in, or refunded since)."""
+    return await scanlist.flagged(db, owner.business, show_id, _now(response))
+
+
+@door.post("/checkins/sync", response_model=SyncOut)
+async def sync_checkins(body: SyncIn, response: Response, db: Db, owner: Writer) -> SyncOut:
+    """A phone's offline scans, in its order. Idempotent per `client_scan_id`; the first scan
+    of a ticket to reach the server is `confirmed`, later ones `duplicate_flagged`."""
+    return await scanlist.sync(
+        db, owner.business, owner.auth.user, body.device, body.scans, _now(response)
+    )
+
+
+@door.get("/scan-list/key", response_model=ScanKey)
+async def scan_key(request: Request) -> ScanKey:
+    """The public key scan lists are signed with (the app has its own pinned copy)."""
+    settings = request.app.state.settings
+    return ScanKey(key=scanlist.public_key(settings), key_id=scanlist.key_id(settings))
 
 
 # --- L3: the Today board, blocked seats, the owner's live seat map -------------------------------
