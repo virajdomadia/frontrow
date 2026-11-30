@@ -1,5 +1,5 @@
 """v4 M1: the phone app's one-tap demo sign-in. Bearer tokens for the demo owner and staff only
-(customers book on the website); the demo stays read-only through the token."""
+(M2 adds the demo customer); the demo stays read-only through the token."""
 
 from datetime import UTC, datetime
 
@@ -32,4 +32,4 @@ async def test_demo_token_for_owner_and_staff(db_engine: AsyncEngine, db_app: Fa
         assert staff["me"]["is_staff"]
 
         customer = await phone.post("/auth/demo/token", json={"as": "customer"})
-        assert customer.status_code == 422  # customers use the website
+        assert customer.status_code == 201  # M2: customers book in the app too

@@ -6,7 +6,7 @@
  * Scale = CSS px per layout unit; a seat is `SEAT * scale` px on screen.
  */
 
-import { SEAT, type Box, type Point } from "./core";
+import { SEAT, type Box, type Point } from "./core.ts";
 
 export type Size = { w: number; h: number };
 

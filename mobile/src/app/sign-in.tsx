@@ -13,6 +13,8 @@ export default function SignIn() {
   const { signIn } = useSession();
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
+  const [name, setName] = useState("");
+  const [needsName, setNeedsName] = useState(false);
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -31,17 +33,23 @@ export default function SignIn() {
 
   const sendCode = () =>
     run("code", async () => {
-      await call("/auth/code", { body: { email: email.trim(), door: "business" } });
+      await call("/auth/code", { body: { email: email.trim(), door: "customer" } });
       setSent(true);
     });
 
   const verify = () =>
     run("verify", async () => {
-      await signIn(await call<Token>("/auth/token", { body: { email: email.trim(), code: code.trim() } }));
-      router.replace("/");
+      try {
+        const body = { email: email.trim(), code: code.trim(), ...(needsName ? { name: name.trim() } : {}) };
+        await signIn(await call<Token>("/auth/token", { body }));
+        router.replace("/");
+      } catch (e) {
+        if (!(e instanceof ApiError && e.code === "name_required")) throw e;
+        setNeedsName(true); // a new email: the same code still works once we have a name
+      }
     });
 
-  const demo = (as: "owner" | "staff") =>
+  const demo = (as: "customer" | "owner" | "staff") =>
     run(as, async () => {
       await signIn(await call<Token>("/auth/demo/token", { body: { as } }));
       router.replace("/");
@@ -52,12 +60,12 @@ export default function SignIn() {
       <View style={st.band}>
         <SafeAreaView edges={["top"]}>
           <Text style={st.brand}>Frontrow</Text>
-          <Text style={st.tag}>At the door</Text>
+          <Text style={st.tag}>Films, tickets and the door</Text>
         </SafeAreaView>
       </View>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView contentContainerStyle={[s.pad, { paddingTop: 28 }]} keyboardShouldPersistTaps="handled">
-          <Body>Scan tickets and watch today's sales from your phone. Sign in with your cinema account.</Body>
+          <Body>Book seats and keep your tickets on the phone. Cinema teams scan at the door. Sign in with your email.</Body>
           <Field
             label="Email"
             value={email}
@@ -81,8 +89,9 @@ export default function SignIn() {
                 error={error}
                 onSubmitEditing={verify}
               />
-              <Button label="Sign in" onPress={verify} busy={busy === "verify"} disabled={code.length !== 6} />
-              <Button label="Use another email" kind="quiet" onPress={() => (setSent(false), setCode(""))} />
+              {needsName ? <Field label="Your name (new to Frontrow)" value={name} onChangeText={setName} autoComplete="name" onSubmitEditing={verify} /> : null}
+              <Button label={needsName ? "Create account" : "Sign in"} onPress={verify} busy={busy === "verify"} disabled={code.length !== 6 || (needsName && !name.trim())} />
+              <Button label="Use another email" kind="quiet" onPress={() => (setSent(false), setCode(""), setNeedsName(false))} />
             </>
           ) : (
             <>
@@ -97,7 +106,8 @@ export default function SignIn() {
 
           <View style={st.demo}>
             <Text style={s.label}>Just looking?</Text>
-            <Body muted>The demo accounts can look around but not scan real tickets.</Body>
+            <Body muted>The demo customer books with test payments. The demo owner and staff look around but change nothing.</Body>
+            <Button label="Demo customer" kind="quiet" onPress={() => demo("customer")} busy={busy === "customer"} />
             <Button label="Demo theatre owner" kind="quiet" onPress={() => demo("owner")} busy={busy === "owner"} />
             <Button label="Demo Frontrow staff" kind="quiet" onPress={() => demo("staff")} busy={busy === "staff"} />
           </View>
