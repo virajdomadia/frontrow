@@ -110,7 +110,8 @@ async def test_statement_is_sales_minus_fee_to_the_paisa(
     await seed(db_engine, now=now, staff=STAFF)
     found = await orbit_show(db)
     free = found.free["classic"]
-    last_monday = monday(ist_today(now)) - timedelta(weeks=1)
+    # Two weeks back: the seed's own sales go up to 2.5 days back, into last week on Mon-Wed.
+    last_monday = monday(ist_today(now)) - timedelta(weeks=2)
     paid_at = at_ist(last_monday + timedelta(days=2), time(19, 0))
     # Odd prices so a rounding slip would show: 2 × ₹173.37 online, ₹99.99 counter, a refund.
     await sell(db, found.show.id, free[:2], 17_337, paid_at)
@@ -134,7 +135,11 @@ async def test_statement_is_sales_minus_fee_to_the_paisa(
         assert week["counter_paise"] == 9_999
 
         ledger = (await staff.get("/staff/payouts")).json()
-        row = next(r for r in ledger["rows"] if r["business_id"] == str(business.id))
+        row = next(
+            r
+            for r in ledger["rows"]
+            if r["business_id"] == str(business.id) and r["week_start"] == last_monday.isoformat()
+        )
         assert row["owed_paise"] == 2 * 17_337 and row["paid_at"] is None
         assert ledger["due_paise"] >= row["owed_paise"]
         body = {"business_id": str(business.id), "week_start": last_monday.isoformat()}
