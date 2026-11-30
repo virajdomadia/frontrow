@@ -38,6 +38,7 @@ from app.schemas.staff import (
     StaffFilm,
     StaffFilmRequest,
 )
+from app.services import demo_door
 from app.services.auth import slugify
 from app.services.catalog import card
 from app.services.shows import parse_id
@@ -308,6 +309,8 @@ async def decide_business(
         "suspend": (BusinessStatus.VERIFIED,),
         "reinstate": (BusinessStatus.SUSPENDED,),
     }[body.action]
+    if business.slug == demo_door.SLUG:  # the demo door's sandbox must never go public
+        raise ApiError("conflict", "The demo door's sandbox can't be approved")
     if business.status not in allowed:
         raise ApiError("conflict", f"Not possible for a {business.status.value} business")
     if body.action in ("approve", "reinstate"):

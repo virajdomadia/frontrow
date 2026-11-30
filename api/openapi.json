@@ -868,6 +868,81 @@
         "title": "Demo",
         "type": "object"
       },
+      "DemoDoor": {
+        "properties": {
+          "scanned": {
+            "description": "Demo tickets already let in (reset after 15 idle minutes).",
+            "title": "Scanned",
+            "type": "integer"
+          },
+          "show": {
+            "$ref": "#/components/schemas/DemoDoorShow"
+          },
+          "tickets": {
+            "items": {
+              "$ref": "#/components/schemas/DemoDoorTicket"
+            },
+            "title": "Tickets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "show",
+          "tickets",
+          "scanned"
+        ],
+        "title": "DemoDoor",
+        "type": "object"
+      },
+      "DemoDoorShow": {
+        "properties": {
+          "film": {
+            "title": "Film",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "screen": {
+            "title": "Screen",
+            "type": "string"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "film",
+          "starts_at",
+          "screen"
+        ],
+        "title": "DemoDoorShow",
+        "type": "object"
+      },
+      "DemoDoorTicket": {
+        "properties": {
+          "qr_token": {
+            "description": "A demo ticket's QR, for the demo door only.",
+            "title": "Qr Token",
+            "type": "string"
+          },
+          "seat": {
+            "title": "Seat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seat",
+          "qr_token"
+        ],
+        "title": "DemoDoorTicket",
+        "type": "object"
+      },
       "DemoHall": {
         "properties": {
           "layout": {
@@ -6334,6 +6409,50 @@
           }
         },
         "summary": "Sync Checkins",
+        "tags": [
+          "theatre owner"
+        ]
+      }
+    },
+    "/demo/door": {
+      "post": {
+        "description": "The demo owner's door: a sandbox show with demo tickets to scan (online or offline) and\nsync. Shared; it resets after 15 idle minutes, or now with `reset=true`.",
+        "operationId": "open_demo_door_demo_door_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "reset",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Reset",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoDoor"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (06 §C)"
+          }
+        },
+        "summary": "Open Demo Door",
         "tags": [
           "theatre owner"
         ]

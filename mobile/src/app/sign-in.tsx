@@ -106,7 +106,7 @@ export default function SignIn() {
 
           <View style={st.demo}>
             <Text style={s.label}>Just looking?</Text>
-            <Body muted>The demo customer books with test payments. The demo owner and staff look around but change nothing.</Body>
+            <Body muted>The demo customer books with test payments. The demo owner scans demo tickets at a sandbox door. Demo staff look around.</Body>
             <Button label="Demo customer" kind="quiet" onPress={() => demo("customer")} busy={busy === "customer"} />
             <Button label="Demo theatre owner" kind="quiet" onPress={() => demo("owner")} busy={busy === "owner"} />
             <Button label="Demo Frontrow staff" kind="quiet" onPress={() => demo("staff")} busy={busy === "staff"} />

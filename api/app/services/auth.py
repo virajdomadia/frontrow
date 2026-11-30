@@ -533,6 +533,19 @@ async def require_owner(
     return Owner(auth=auth, business=found[0][0])
 
 
+async def require_door(
+    owner: Annotated[Owner, Depends(require_owner)],
+    db: Annotated[AsyncSession, Depends(get_session)],
+) -> Owner:
+    """The door's routes (scan, scan list, sync, flagged). The demo owner may use them, but only
+    for the demo door's sandbox business, never its real cinema (v4)."""
+    if not is_demo(owner.auth.user):
+        return owner
+    from app.services import demo_door
+
+    return Owner(auth=owner.auth, business=await demo_door.business(db))
+
+
 async def require_owner_writer(owner: Annotated[Owner, Depends(require_owner)]) -> Owner:
     """Owners who may change things. The demo owner's cinema is public, so it only looks."""
     refuse_demo(owner.auth)

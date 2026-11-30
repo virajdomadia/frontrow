@@ -7,16 +7,18 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-n
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ApiError, call, type Schemas } from "@/lib/api";
 import { istTime } from "@/lib/format";
+import { Qr } from "@/lib/Qr";
 import { useSession } from "@/lib/session";
 import { color, font, radius } from "@/lib/theme";
 import { nextShow, useToday } from "@/lib/today";
 import { Body, Button, Field, s, Stat } from "@/lib/ui";
 import { counts, decide, tokenHash, type LocalScan, type SignedList } from "@/scan/core";
-import { addScan, loadList, newScanId, saveList, savedShows, scansFor, setAdmitted, type Saved } from "@/scan/store";
+import { addScan, forgetScans, loadList, newScanId, saveList, savedShows, scansFor, setAdmitted, type Saved } from "@/scan/store";
 import { syncNow } from "@/scan/sync";
 
 type CheckInResult = Schemas["CheckInResult"];
 type FlaggedScan = Schemas["FlaggedScan"];
+type DemoDoor = Schemas["DemoDoor"];
 type Tone = "ok" | "warn" | "bad";
 type Banner = { tone: Tone; title: string; detail?: string };
 type ShowChoice = { id: string; starts_at: string; label: string; film: string };
@@ -33,7 +35,9 @@ const REFRESH_MS = 20_000;
 export default function Door() {
   const router = useRouter();
   const params = useLocalSearchParams<{ show?: string }>();
-  const { token } = useSession();
+  const { token, me } = useSession();
+  const isDemo = !!me?.is_demo;
+  const [demo, setDemo] = useState<DemoDoor | null>(null);
   const { data } = useToday();
   const net = useNetworkState();
   const [permission, requestPermission] = useCameraPermissions();
@@ -56,8 +60,28 @@ export default function Door() {
   useFocusEffect(useCallback(() => (setFocused(true), () => setFocused(false)), []));
   useEffect(() => setShowId((id) => params.show ?? id), [params.show]);
   useEffect(() => {
-    if (!showId && data) setShowId(nextShow(data.shows)?.id);
-  }, [data, showId]);
+    if (!showId && data && !isDemo) setShowId(nextShow(data.shows)?.id);
+  }, [data, showId, isDemo]);
+
+  // The demo owner can't scan real tickets: it gets the demo door, a sandbox show with demo
+  // tickets (shared by every visitor, reset after 15 idle minutes or on Reset).
+  const openDemo = useCallback(
+    async (reset = false) => {
+      try {
+        const d = await call<DemoDoor>(`/demo/door${reset ? "?reset=true" : ""}`, { token, body: {} });
+        if (reset) await forgetScans(d.show.id);
+        setDemo(d);
+        setShowId(d.show.id);
+        if (reset) setBanner({ tone: "ok", title: "Demo door reset", detail: "Every demo ticket can be let in again." });
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 0) setUnreachable(true);
+      }
+    },
+    [token],
+  );
+  useEffect(() => {
+    if (isDemo) void openDemo();
+  }, [isDemo, openDemo]);
   useEffect(() => {
     if (net.isConnected) setUnreachable(false); // try the server again once the phone reconnects
   }, [net.isConnected]);
@@ -195,7 +219,11 @@ export default function Door() {
     [showId, token, online, saved, offlineScan],
   );
 
-  const choices: ShowChoice[] = data
+  const choices: ShowChoice[] = isDemo
+    ? demo
+      ? [{ id: demo.show.id, starts_at: demo.show.starts_at, label: "Demo door", film: demo.show.film }]
+      : offlineShows
+    : data
     ? data.shows.filter((x) => x.status === "scheduled").map((x) => ({ id: x.id, starts_at: x.starts_at, label: x.screen_name, film: x.film.title }))
     : offlineShows;
   const chosen = choices.find((x) => x.id === showId);
@@ -255,6 +283,31 @@ export default function Door() {
           </Text>
           {c?.pending ? <Button label="Sync now" kind="quiet" disabled={net.isConnected === false} onPress={() => void refresh()} /> : null}
         </View>
+
+        {isDemo && demo ? (
+          <View style={s.card}>
+            <Text style={st.h2}>Demo tickets</Text>
+            <Body muted>
+              Scan these QR codes with a second phone running the app, or tap Scan to send one through the same check. Try one twice, or turn on airplane mode first.
+            </Body>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+              {demo.tickets.map((t) => (
+                <View key={t.seat} style={st.demoTicket}>
+                  <Text style={st.flagSeat}>{t.seat}</Text>
+                  <Qr value={t.qr_token} size={132} />
+                  <Button label="Scan" kind="quiet" onPress={() => ((last.current = { data: "", at: 0 }), void scan(t.qr_token))} />
+                </View>
+              ))}
+            </ScrollView>
+            {banner ? (
+              <View style={[st.banner, { borderRadius: 6, backgroundColor: banner.tone === "ok" ? color.mintInk : banner.tone === "warn" ? color.amberInk : color.red }]}>
+                <Text style={st.bannerTitle}>{banner.title}</Text>
+                {banner.detail ? <Text style={st.bannerDetail}>{banner.detail}</Text> : null}
+              </View>
+            ) : null}
+            <Button label="Reset the demo door" kind="quiet" onPress={() => void openDemo(true).then(() => refresh())} />
+          </View>
+        ) : null}
 
         <View style={st.camera}>
           {!showId ? (
@@ -326,4 +379,5 @@ const st = StyleSheet.create({
   bannerDetail: { fontSize: 15, color: "#fff" },
   flag: { flexDirection: "row", gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: color.line },
   flagSeat: { fontFamily: font.cond, fontSize: 24, color: color.red, width: 48 },
+  demoTicket: { alignItems: "center", gap: 6, width: 148 },
 });
