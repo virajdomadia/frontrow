@@ -5,11 +5,15 @@ import { ApiError, call, type Me, type Token } from "./api";
 
 const KEY = "frontrow.session";
 // expo-secure-store has no web build; `expo start --web` keeps the session for the tab only.
-let webSaved: string | null = null;
+const tab = {
+  get: () => { try { return sessionStorage.getItem(KEY); } catch { return null; } },
+  set: (v: string) => { try { sessionStorage.setItem(KEY, v); } catch {} },
+  clear: () => { try { sessionStorage.removeItem(KEY); } catch {} },
+};
 const store = {
-  get: () => (Platform.OS === "web" ? Promise.resolve(webSaved) : SecureStore.getItemAsync(KEY)),
-  set: (v: string) => (Platform.OS === "web" ? void (webSaved = v) : SecureStore.setItemAsync(KEY, v)),
-  clear: () => (Platform.OS === "web" ? void (webSaved = null) : SecureStore.deleteItemAsync(KEY)),
+  get: () => (Platform.OS === "web" ? Promise.resolve(tab.get()) : SecureStore.getItemAsync(KEY)),
+  set: (v: string) => (Platform.OS === "web" ? tab.set(v) : SecureStore.setItemAsync(KEY, v)),
+  clear: () => (Platform.OS === "web" ? tab.clear() : SecureStore.deleteItemAsync(KEY)),
 };
 
 type Session = {
