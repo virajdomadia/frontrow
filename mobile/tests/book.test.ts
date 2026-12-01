@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import QRCode from "qrcode";
-import { gesture, isTap, payMode, qrRuns } from "../src/book/logic.ts";
+import { gesture, isTap, payMode, qrRuns, reminderAt } from "../src/book/logic.ts";
 import { pickTogether } from "../../web/src/components/booking/holds.ts";
 
 const view = { w: 300, h: 300 };
@@ -52,4 +52,13 @@ test("the QR runs cover exactly the dark modules", () => {
 
 test("'how many seats' picking is the web's own (shared holds.ts)", () => {
   assert.deepEqual(pickTogether(["a", "b", "c", "d"], "b", 3, (id) => id !== "d"), ["a", "b", "c"]);
+});
+
+test("the hold reminder fires 2 minutes before the hold ends, on the phone's clock", () => {
+  const now = Date.parse("2026-11-30T14:00:00Z");
+  assert.equal(reminderAt("2026-11-30T14:10:00Z", now)?.toISOString(), "2026-11-30T14:08:00.000Z");
+  // the server's clock runs 30 s ahead of the phone's
+  assert.equal(reminderAt("2026-11-30T14:10:00Z", now, 30_000)?.toISOString(), "2026-11-30T14:07:30.000Z");
+  assert.equal(reminderAt("2026-11-30T14:01:30Z", now), null); // under 2 minutes left: too late
+  assert.equal(reminderAt("garbage", now), null);
 });

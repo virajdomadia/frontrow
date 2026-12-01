@@ -938,6 +938,45 @@
         "title": "DemoToken",
         "type": "object"
       },
+      "DeviceIn": {
+        "properties": {
+          "platform": {
+            "enum": [
+              "android",
+              "ios"
+            ],
+            "title": "Platform",
+            "type": "string"
+          },
+          "token": {
+            "description": "The phone's Expo push token.",
+            "maxLength": 256,
+            "pattern": "^Expo(nent)?PushToken\\[[A-Za-z0-9_\\-]{1,200}\\]$",
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "platform"
+        ],
+        "title": "DeviceIn",
+        "type": "object"
+      },
+      "DeviceOut": {
+        "properties": {
+          "token": {
+            "maxLength": 256,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "DeviceOut",
+        "type": "object"
+      },
       "FilmCard": {
         "properties": {
           "banner_url": {
@@ -6459,6 +6498,74 @@
         "summary": "Stream",
         "tags": [
           "try it live"
+        ]
+      }
+    },
+    "/devices": {
+      "delete": {
+        "description": "Stop pushing to this phone (the app calls it on sign-out).",
+        "operationId": "delete_device_devices_delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceOut"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (06 §C)"
+          }
+        },
+        "summary": "Delete Device",
+        "tags": [
+          "push"
+        ]
+      },
+      "put": {
+        "description": "Register this phone's Expo push token for the signed-in account (again is a no-op).",
+        "operationId": "put_device_devices_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (06 §C)"
+          }
+        },
+        "summary": "Put Device",
+        "tags": [
+          "push"
         ]
       }
     },

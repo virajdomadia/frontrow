@@ -45,7 +45,7 @@ from app.schemas.shows import SeatState
 from app.schemas.v3 import Heatmap, OwnerWeek, SalesReport
 from app.schemas.v4 import Flagged, ScanKey, SignedScanList, SyncIn, SyncOut
 from app.services import auth as auth_svc
-from app.services import boxoffice, holds, money, scanlist, waitlist
+from app.services import boxoffice, holds, money, push, scanlist, waitlist
 from app.services import orders as order_svc
 from app.services import owner as svc
 from app.services import shows as seat_svc
@@ -79,6 +79,7 @@ def _now(response: Response) -> datetime:
 @router.post("/business", response_model=OwnerBusiness, status_code=201)
 async def register(
     body: RegisterBusiness,
+    request: Request,
     response: Response,
     db: Db,
     auth: Annotated[Auth, Depends(require_auth)],
@@ -92,6 +93,7 @@ async def register(
         db, auth.user, name=body.name, phone=body.phone, logo_url=None
     )
     await db.commit()
+    await push.new_business(request.app, db, business)
     return await svc.business_out(db, business, now)
 
 

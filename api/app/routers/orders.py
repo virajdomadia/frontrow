@@ -22,7 +22,7 @@ from app.models.enums import OrderStatus
 from app.redis import optional_redis, require_redis
 from app.schemas.orders import CreateOrder, MyTickets, TicketBundle, VerifyPayment
 from app.schemas.orders import Order as OrderOut
-from app.services import boxoffice, reviews
+from app.services import boxoffice, push, reviews
 from app.services import orders as svc
 from app.services.auth import Auth, holder_of, is_demo, require_auth
 from app.services.mail import mailer_for, ticket_mail
@@ -55,23 +55,31 @@ def _no_mail(user: User) -> bool:
 
 
 def email_tickets(request: Request, db: AsyncSession) -> svc.OnPaid:
-    """After a sale: email the M-ticket link (R7). Never for demo or seeded accounts, never
-    blocking the sale — `confirm` logs a failure and moves on."""
+    """After a sale: push to the phone that booked (v4 M4) and email the M-ticket link (R7).
+    Never email demo or seeded accounts, never block the sale — `confirm` logs a failure and
+    moves on."""
 
     async def send(order: Order) -> None:
         mailer = mailer_for(request.app)
         user = await db.get(User, order.user_id) if order.user_id else None
-        if mailer is None or user is None or _no_mail(user):
+        if user is None:
             return
         show, screen = await svc.show_out(db, order.show_id)
         seats = await svc.seats_out(db, order, screen)
         settings: Settings = request.app.state.settings
-        local = show.starts_at.astimezone(IST)
+        when = show.starts_at.astimezone(IST).strftime("%a %d %b, %I:%M %p").replace(" 0", " ")
+        await push.notify(
+            request.app, db, [user.id], title=f"Booked: {show.film.title}",
+            body=f"{when}, {show.cinema.name}. Seats {', '.join(s.label for s in seats)}",
+            path=f"/ticket/{order.id}", sid=order.sid,
+        )  # fmt: skip
+        if mailer is None or _no_mail(user):
+            return
         await mailer.send(
             ticket_mail(
                 user.email,
                 title=show.film.title,
-                when=local.strftime("%a %d %b, %I:%M %p").replace(" 0", " "),
+                when=when,
                 cinema=f"{show.cinema.name} · {show.screen_name}",
                 seats=", ".join(s.label for s in seats),
                 url=f"{settings.web_url.rstrip('/')}/tickets/{order.id}",

@@ -56,7 +56,7 @@ from app.models import (
 )
 from app.models.enums import BusinessStatus, FilmStatus, OrderStatus, ShowStatus
 from app.schemas.v3 import Claimed, ShowWaitlist, WaitlistOut
-from app.services import holds, outbox
+from app.services import holds, outbox, push
 from app.services.auth import is_demo
 from app.services.demo import DEMO_BUSINESS, centre_pair
 from app.services.mail import Mailer, mailer_for
@@ -223,6 +223,14 @@ async def _mail_offers(
             )  # fmt: skip
         )
     await db.commit()
+    for entry in offered:  # v4 M4: the phone first, it's quicker than email
+        show, _ = await show_out(db, entry.show_id)
+        await push.notify(
+            app, db, [entry.user_id], title=f"Seats came free for {show.film.title}",
+            body=f"{entry.seats} {'seat' if entry.seats == 1 else 'seats'} held for you. "
+            "Open to claim before they go to the next person.",
+            path=f"/book/{entry.show_id}",
+        )  # fmt: skip
     await outbox.deliver(db, mailer_for(app), [r.id for r in rows], now=now)
 
 

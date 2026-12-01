@@ -57,3 +57,12 @@ export function qrRuns(size: number, dark: (x: number, y: number) => boolean): {
   }
   return runs;
 }
+
+/**
+ * When to say "2 minutes left on your hold", on the phone's clock (`offset` = server - device,
+ * from the seat snapshot). Null when that moment has passed: no reminder rather than a late one.
+ */
+export function reminderAt(expiresAt: string, now: number, offset = 0): Date | null {
+  const at = Date.parse(expiresAt) - offset - 120_000;
+  return Number.isFinite(at) && at > now ? new Date(at) : null;
+}

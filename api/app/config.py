@@ -52,6 +52,11 @@ class Settings(BaseSettings):
     smtp_password: SecretStr | None = None
     email_from: str = "Frontrow <no-reply@frontrow.local>"
 
+    # --- Push (v4 M4): Expo's push API. Off unless PUSH_ENABLED=true; EXPO_ACCESS_TOKEN only
+    # when the Expo project turns on "enhanced push security". ---
+    push_enabled: bool = False
+    expo_access_token: SecretStr | None = None
+
     # --- Seed: real staff accounts (comma-separated emails) for the hidden /staff door ---
     staff_emails: str = ""
 
