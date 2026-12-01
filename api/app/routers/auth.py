@@ -16,7 +16,16 @@ from app.errors import ApiError
 from app.models import User
 from app.models.enums import SessionKind
 from app.redis import optional_redis, require_redis
-from app.schemas.auth import BusinessRef, CodeRequest, Demo, Me, Token, TokenRequest, Verify
+from app.schemas.auth import (
+    BusinessRef,
+    CodeRequest,
+    Demo,
+    DemoToken,
+    Me,
+    Token,
+    TokenRequest,
+    Verify,
+)
 from app.services import auth as svc
 from app.services import demo as demo_svc
 from app.services import waitlist
@@ -160,6 +169,26 @@ async def create_token(body: TokenRequest, request: Request, db: Db, redis: Rds)
     await svc.check_code(redis, _settings(request), email, body.code, consume=user is not None)
     if user is None:
         raise ApiError("code_invalid", "Sign up on the website first", status=401)
+    token, session = await svc.create_session(
+        db, _settings(request), user, kind=SessionKind.MOBILE, sid=None, now=datetime.now(UTC)
+    )
+    return Token(token=token, expires_at=session.expires_at, me=await me_of(db, user))
+
+
+@router.post("/demo/token", response_model=Token, status_code=201)
+async def demo_token(
+    body: DemoToken,
+    request: Request,
+    db: Db,
+    redis: Annotated[Redis | None, Depends(optional_redis)],
+) -> Token:
+    """One tap in the v4 app: a bearer session for the demo owner or staff (both view-only)."""
+    ip = svc.client_ip(request, _settings(request))
+    if redis is not None and ip:
+        await rate_limit(redis, f"demo:{ip}", 10)
+    user = await db.scalar(select(User).where(User.email == svc.DEMO_EMAILS[body.as_]))
+    if user is None:
+        raise ApiError("not_found", "The demo accounts aren't seeded yet")
     token, session = await svc.create_session(
         db, _settings(request), user, kind=SessionKind.MOBILE, sid=None, now=datetime.now(UTC)
     )
