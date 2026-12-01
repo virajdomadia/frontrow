@@ -9,7 +9,7 @@ import { openList, type LocalScan, type ScanList, type ScanStatus, type SignedLi
 
 // The scan-list signing key's public half, pinned in the app (`uv run python -m
 // app.services.scanlist` prints it). The default is the api's development key.
-export const SCAN_LIST_KEY = process.env.EXPO_PUBLIC_SCAN_LIST_KEY ?? "Aq9YR45XX3fGV5FH436XIfXtkYEYOtIXzG8BAIsBlLo=";
+export const SCAN_LIST_KEY = process.env.EXPO_PUBLIC_SCAN_LIST_KEY || "Aq9YR45XX3fGV5FH436XIfXtkYEYOtIXzG8BAIsBlLo=";
 
 let opened: Promise<SQLite.SQLiteDatabase> | null = null;
 

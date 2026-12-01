@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { DemoButtons } from "@/components/auth/DemoButtons";
+import { GetTheApp } from "@/components/landing/GetTheApp";
 import { TryItLive } from "@/components/landing/TryItLive";
 import { FilmCard } from "@/components/movies/FilmCard";
 import { SearchBox } from "@/components/movies/SearchBox";
@@ -119,6 +120,8 @@ export default async function Home() {
             <TryItLive />
           </div>
         </section>
+
+        <GetTheApp />
 
         <section aria-labelledby="cinemas" className="mx-auto mt-14 w-[min(1240px,100%-32px)]">
           <div className="grid items-center gap-6 rounded-card bg-oxblood px-6 py-10 text-oxblood-ink sm:px-10 lg:grid-cols-[1fr_auto]">

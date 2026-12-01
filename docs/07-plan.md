@@ -172,6 +172,11 @@ Approvals queue, booking lookup and resend.
 |---|---|---|---|---|---|
 | M6 | **Staff: approvals + support** | Approvals queue, booking lookup and resend on the phone. Catalogue editing, requests, suspend, refunds, marketplace, payouts and moderation stay on the website. | — | 2 h | Approve a cinema from the phone. |
 
+### v4 as built (2026-11-30, cut scope confirmed by Viraj)
+Four stacked PRs, about 10 h: **M1** #41 (Expo app shell, email-code sign-in with bearer tokens, owner and staff only, a "book on the website" screen for customers, `POST /auth/demo/token`), **M5** #42 (door scanner on `POST /checkin` with haptics and a running count, Today board), **M5b** #43 (signed scan list, offline queue in SQLite, `POST /checkins/sync`, flagged list; migration **0011** `checkins`; env `SCAN_LIST_SIGNING_KEY`), **M7** (EAS config with an Android APK profile, a "Get the app" landing section hidden until `APP_EXPO_GO_URL` / `APP_APK_URL` is set, README section, post-launch review, case study draft, recording script). Dropped: M2, M3, M4, M6, and block seats + counter sale on the phone. Departures:
+- **M5b:** the list carries a hash of each QR token, not the token. Reconciliation is by server commit order, one transaction per scan, with the online door's own atomic update. A refunded ticket synced later is `rejected` (shown in the flagged list).
+- **M7:** no Expo account yet, so no build or Expo Go link exists; the landing section stays hidden until one does.
+
 ---
 
 ## Summary

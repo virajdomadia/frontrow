@@ -13,7 +13,7 @@ Concurrency-safe seat holds (Redis Lua, all-or-none) · a Postgres unique guard 
 | **v1 Box office** | Customer: BookMyShow's flow with an email code (home, movie, language/format, showtimes, how many seats, seat map + holds, Razorpay, M-ticket). Theatre owner: register, cinemas, screens, pick films, bulk shows, bookings, door scanning. Staff: film catalogue, requests, approvals | 26 left (+7 built) |
 | **v2 Live hall** | Live seats, "Try it live" on the landing page, today board with live sales, blocked seats, counter sales, cancel a show; staff support, suspend, marketplace view | 13.75 |
 | **v3 Full house** | Reviews after scan-in, waitlist, sales reports, payouts, seat heatmap, review moderation | 10 |
-| **v4 In your pocket** | One Expo app, tabs per role: customer booking + offline wallet + push; owner scanner with multi-scanner door check-in (server-authorised online; provisional offline scans synced, duplicates flagged), today board, counter; staff approvals + support | 20.5 |
+| **v4 In your pocket** (cut 30 Nov) | One Expo app for theatre owners and staff: door scanner with offline scan lists and multi-phone sync (duplicates flagged, each ticket counted once), Today board, a read-only staff tab. Customers keep the website (booking in React Native, offline wallet, push and staff approvals dropped) | ≈10 |
 
 ## How the hold engine works
 Two people, one seat, the same second — exactly one gets it.
@@ -47,6 +47,37 @@ sequenceDiagram
 - **Paid after the hold expired:** seats still free → sold anyway; someone else bought one meanwhile → the insert hits the unique constraint, the payment is refunded through Razorpay and the order shows "refunded — seat sold".
 - Proven by tests that run in CI: 20 concurrent holders → exactly one wins; all-or-none; expiry; two orders paid for one seat → one ticket + one refund; webhook signature + replay; both paid-after-expiry branches; server-side totals.
 
+## How offline door scanning works (v4)
+Two phones at one door, no signal, one ticket shown to both. The ticket gets in once on the books, and the second scan is flagged for a person to check.
+
+```mermaid
+sequenceDiagram
+  participant A as Phone A
+  participant B as Phone B
+  participant API as FastAPI
+  participant PG as Postgres
+  A->>API: GET /owner/shows/7/scan-list (before doors)
+  API-->>A: payload + Ed25519 signature
+  B->>API: same
+  Note over A,B: signal drops
+  A->>A: QR → sha512 hash on the list? accept, queue (pending)
+  B->>B: same ticket → accept, queue (pending)
+  Note over A,B: signal back
+  B->>API: POST /checkins/sync [{client_scan_id, ticket, scanned_at}]
+  API->>PG: UPDATE tickets SET checked_in_at WHERE checked_in_at IS NULL → 1 row
+  API-->>B: confirmed
+  A->>API: POST /checkins/sync
+  API->>PG: same UPDATE → 0 rows
+  API-->>A: duplicate_flagged (first in at 19:42, seat F7)
+```
+
+- **The list is signed, and it can't open doors.** `GET /owner/shows/{id}/scan-list` returns the show's tickets as a JSON payload with an Ed25519 signature (`api/app/services/scanlist.py`, key `SCAN_LIST_SIGNING_KEY`). The app pins the public key and checks the signature every time it opens the list from SQLite, so an edited or foreign list is refused. Each ticket appears as `sha512(QR token)[:16]`, never the token, so a list copied off a phone can't be turned into tickets.
+- **Offline, the phone decides provisionally** (`mobile/src/scan/core.ts`): on the list and not yet scanned on this phone → let in and queue as *pending*. A rescan on the same phone is refused; a ticket the list already knew was in → "already checked in"; anything else → "not on this show's list".
+- **The server decides for real, in commit order.** `POST /checkins/sync` takes each scan in its own transaction, using the same atomic `UPDATE ... WHERE checked_in_at IS NULL` as the online door. The first scan of a ticket to commit is `confirmed`, a later one `duplicate_flagged`, whichever phone synced first and whatever their clocks said. A ticket refunded since the list was made is `rejected`. `client_scan_id` is unique, so a batch re-sent after a lost answer returns the first answers and changes nothing.
+- **The counter never lies.** The door shows *in, confirmed* (the server's count) and *pending sync* side by side; pending is never added to confirmed. The flagged list (`GET /owner/shows/{id}/flagged`) shows every phone's duplicates with the seat and when it was first let in.
+- **Online scans and offline scans mix.** An online scan (`POST /checkin`) before a late offline sync makes the offline one `duplicate_flagged`. An offline one synced first makes the online rescan "already checked in".
+- Proven by tests in CI: two offline scanners on one ticket synced **in either order** → 1 confirmed + 1 duplicate_flagged, counted once; re-sending both batches changes nothing; online + offline both ways; four simultaneous syncs admit once (`api/tests/test_checkins.py`). On the phone side: the hash and signature match the api byte for byte, a tampered list is refused, and pending is never counted as confirmed (`mobile/tests/core.test.ts`). `mobile/scripts/two-scanners.ts` replays two phones against a local api; [docs/demo-offline-scan.md](docs/demo-offline-scan.md) is the script for recording it with real phones.
+
 ## Stack
 `web/` Next.js 15 (App Router) · TypeScript · Tailwind 4 — `api/` FastAPI (Python 3.12) · SQLAlchemy + Alembic · Neon Postgres · Upstash Redis · Razorpay · Gmail SMTP — Vercel for both — `mobile/` (v4) Expo · React Native · TypeScript
 
@@ -60,7 +91,7 @@ sequenceDiagram
 ```
 web/        Next.js app — customer site, owner console (/owner), staff console (/staff), seat map, typed api client, CC photos (public/img)
 api/        FastAPI backend — models + Alembic, screen templates, hold engine, orders/payments, email codes, seed (python -m app.seed)
-mobile/     Expo app — arrives in v4
+mobile/     Expo app (v4): sign-in, owner Today board and door scanner with offline scan lists (SQLite) and sync; staff marketplace
 docs/       lifecycle steps 3–7 (re-planned 2026-11-15/16)
 mockups/    direction-variants.html (B chosen) · screens.html + landing.html (before the re-plan) · img/ CC photos
 brand/      logo, mark, favicon
@@ -78,6 +109,11 @@ uv run uvicorn app.main:app --reload --port 8002               # http://localhos
 cd web && pnpm install && cp .env.example .env.local && pnpm dev
 
 pnpm gen:api   # in web/: regenerate api/openapi.json + src/lib/api-types.ts after changing the contract
+
+# mobile — Expo SDK 58; open in Expo Go on a phone on the same wifi (api: uvicorn --host 0.0.0.0)
+cd mobile && npm install && cp .env.example .env.local   # EXPO_PUBLIC_API_URL=http://<your LAN IP>:8002
+npx expo start            # scan the QR with Expo Go; `npm test` runs the scan-logic tests
+npm run gen:api           # regenerate src/lib/api-types.ts
 ```
 Sign-in is by emailed 6-digit code only — three doors: `/sign-in` (customers), `/business` (theatre owners), `/staff` (hidden; seeded staff only, `STAFF_EMAILS`). Locally, with no `SMTP_*` set, the code is printed in the api log. The home page has one-click demo buttons for all three roles: the demo customer (always has an upcoming and a past booking), the demo theatre owner (Orbit Cinemas, view only, customer details masked) and demo staff (view only, owner contacts masked; in Support they find only demo bookings, masked, and can't resend or refund). What visitors book as the demo customer is undone on a later demo sign-in.
 
