@@ -20,10 +20,11 @@ from app.errors import ApiError
 from app.models import Order, User, WebhookEvent
 from app.models.enums import OrderStatus
 from app.redis import optional_redis, require_redis
-from app.schemas.orders import CreateOrder, MyTickets, TicketBundle, VerifyPayment
+from app.schemas.orders import AppPay, CreateOrder, MyTickets, TicketBundle, VerifyPayment
 from app.schemas.orders import Order as OrderOut
 from app.services import boxoffice, push, reviews
 from app.services import orders as svc
+from app.services import tickets as tokens
 from app.services.auth import Auth, holder_of, is_demo, require_auth
 from app.services.mail import mailer_for, ticket_mail
 from app.services.payments import Gateway, gateway_for, webhook_signature_ok
@@ -68,23 +69,22 @@ def email_tickets(request: Request, db: AsyncSession) -> svc.OnPaid:
         seats = await svc.seats_out(db, order, screen)
         settings: Settings = request.app.state.settings
         when = show.starts_at.astimezone(IST).strftime("%a %d %b, %I:%M %p").replace(" 0", " ")
+        if mailer is not None and not _no_mail(user):  # the email first: it's the receipt
+            await mailer.send(
+                ticket_mail(
+                    user.email,
+                    title=show.film.title,
+                    when=when,
+                    cinema=f"{show.cinema.name} · {show.screen_name}",
+                    seats=", ".join(s.label for s in seats),
+                    url=f"{settings.web_url.rstrip('/')}/tickets/{order.id}",
+                )
+            )
         await push.notify(
-            request.app, db, [user.id], title=f"Booked: {show.film.title}",
+            request.app, [user.id], title=f"Booked: {show.film.title}",
             body=f"{when}, {show.cinema.name}. Seats {', '.join(s.label for s in seats)}",
             path=f"/ticket/{order.id}", sid=order.sid,
         )  # fmt: skip
-        if mailer is None or _no_mail(user):
-            return
-        await mailer.send(
-            ticket_mail(
-                user.email,
-                title=show.film.title,
-                when=when,
-                cinema=f"{show.cinema.name} · {show.screen_name}",
-                seats=", ".join(s.label for s in seats),
-                url=f"{settings.web_url.rstrip('/')}/tickets/{order.id}",
-            )
-        )
 
     return send
 
@@ -132,16 +132,47 @@ async def create_order(
         seat_ids=body.seat_ids,
         now=datetime.now(UTC),
     )
-    return await svc.view(db, order, pay, user=auth.user, redis=redis)
+    return _app_pay(request, await svc.view(db, order, pay, user=auth.user, redis=redis))
 
 
 @router.get("/orders/{order_id}", response_model=OrderOut)
 async def get_order(
-    order_id: str, response: Response, db: Db, auth: Signed, pay: Pay, redis: OptRedis
+    order_id: str,
+    request: Request,
+    response: Response,
+    db: Db,
+    auth: Signed,
+    pay: Pay,
+    redis: OptRedis,
 ) -> OrderOut:
     _no_store(response)
     order = await svc.owned_order(db, order_id, auth.user, datetime.now(UTC))
-    return await svc.view(db, order, pay, user=auth.user, redis=redis)
+    return _app_pay(request, await svc.view(db, order, pay, user=auth.user, redis=redis))
+
+
+def _app_pay(request: Request, out: OrderOut) -> OrderOut:
+    if out.status == "pending" and out.razorpay_order_id:
+        out.app_pay_token = tokens.sign_pay(request.app.state.settings, out.id, out.pay_by)
+    return out
+
+
+@router.get("/orders/{order_id}/app-pay", response_model=AppPay)
+async def app_pay(
+    order_id: str, token: str, request: Request, response: Response, db: Db, pay: Pay
+) -> AppPay:
+    """The website checkout for the app in Expo Go reads the payment's details here, by the
+    order's `app_pay_token`, so a link can't point Frontrow's page at someone else's Razorpay."""
+    _no_store(response)
+    now = datetime.now(UTC)
+    found = tokens.paying(request.app.state.settings, token, now=now)
+    order = await db.get(Order, found) if found and str(found) == order_id else None
+    if order is None or order.status != OrderStatus.PENDING or not order.razorpay_order_id:
+        raise ApiError("not_found", "No order to pay")
+    show, _ = await svc.show_out(db, order.show_id)
+    return AppPay(
+        key_id=pay.key_id or "", razorpay_order_id=order.razorpay_order_id,
+        amount_paise=order.total_paise, film=show.film.title,
+    )  # fmt: skip
 
 
 @router.post("/orders/{order_id}/verify", response_model=OrderOut)

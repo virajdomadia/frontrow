@@ -42,7 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import Settings
 from app.db import get_session
 from app.errors import ApiError
-from app.models import Business, BusinessMember, Session, User
+from app.models import Business, BusinessMember, DeviceToken, Session, User
 from app.models.enums import BusinessStatus, SessionKind
 from app.services.mail import Mailer, MailError, code_mail
 
@@ -280,8 +280,11 @@ def slugify(text: str, fallback: str = "x") -> str:
 
 
 async def unique_business_slug(db: AsyncSession, name: str) -> str:
+    from app.services.demo_door import RESERVED_SLUGS
+
     base = slugify(name, "cinema")
     taken = set(await db.scalars(select(Business.slug).where(Business.slug.like(f"{base}%"))))
+    taken.update(RESERVED_SLUGS)
     if base not in taken:
         return base
     n = 2
@@ -392,6 +395,8 @@ async def create_session(
     await db.execute(delete(Session).where(Session.expires_at < now))  # no cron: prune here
     token = secrets.token_urlsafe(32)
     days = MOBILE_DAYS if kind == SessionKind.MOBILE else WEB_DAYS
+    if is_demo(user):  # a shared account every visitor taps: a day is plenty
+        days = 1
     session = Session(
         id=token_id(settings, token),
         user_id=user.id,
@@ -419,7 +424,13 @@ async def lookup(db: AsyncSession, settings: Settings, token: str, now: datetime
 
 
 async def revoke(db: AsyncSession, settings: Settings, token: str) -> None:
-    await db.execute(delete(Session).where(Session.id == token_id(settings, token)))
+    """Sign out. The phone's push token goes with the session, even if the app's own
+    `DELETE /devices` never arrived."""
+    sid = await db.scalar(
+        delete(Session).where(Session.id == token_id(settings, token)).returning(Session.sid)
+    )
+    if sid:
+        await db.execute(delete(DeviceToken).where(DeviceToken.sid == sid))
     await db.commit()
 
 

@@ -21,7 +21,7 @@ import json
 import logging
 import os
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
@@ -47,6 +47,7 @@ from app.services.owner import own_show
 
 log = logging.getLogger(__name__)
 
+EARLIEST = timedelta(hours=6)  # the doors never open sooner than this before the show
 _DEV_SEED = hashlib.sha256(b"frontrow-dev-scan-list-key").digest()
 _warned = False
 
@@ -172,11 +173,12 @@ async def _result(db: AsyncSession, c: Checkin) -> SyncResult:
 
 
 async def _one(
-    db: AsyncSession, user: User, device: str, scan: OfflineScan, now: datetime
+    db: AsyncSession, user: User, device: str, scan: OfflineScan, now: datetime, *, floor: datetime
 ) -> SyncResult:
     async def recorded() -> Checkin | None:
         return await db.scalar(select(Checkin).where(Checkin.client_scan_id == scan.client_scan_id))
 
+    at = min(max(scan.scanned_at, floor), now)  # a phone clock that's wrong isn't believed
     if (c := await recorded()) is not None:  # a resend: the first answer, nothing changes
         if c.show_id != scan.show_id:
             raise ApiError("conflict", "That scan id was used for another show", status=409)
@@ -188,7 +190,7 @@ async def _one(
             Ticket.show_id == scan.show_id,
             Ticket.checked_in_at.is_(None),
         )
-        .values(checked_in_at=min(scan.scanned_at, now))  # a phone clock ahead isn't believed
+        .values(checked_in_at=at)
         .returning(Ticket.id)
     )
     if stamped is not None:
@@ -207,7 +209,7 @@ async def _one(
             ticket_id=scan.ticket_id,
             scanned_by=user.id,
             device=device,
-            scanned_at=scan.scanned_at,
+            scanned_at=at,
             status=status,
         )
         .on_conflict_do_nothing(index_elements=["client_scan_id"])
@@ -229,20 +231,24 @@ async def sync(
     now: datetime,
 ) -> SyncOut:  # fmt: skip
     """Apply a phone's queue in its order, one commit per scan (so two phones syncing at once
-    never deadlock). Every show in the batch must be this business's, or nothing happens."""
-    show_ids = {s.show_id for s in scans}
-    owned = set(
-        await db.scalars(
-            select(Show.id)
+    never deadlock). A scan for a show that isn't this business's (gone, or a previous user's on
+    a shared phone) is `rejected` by itself and recorded nowhere, so it never blocks the rest."""
+    rows = (
+        await db.execute(
+            select(Show.id, Show.starts_at)
             .join(Screen, Screen.id == Show.screen_id)
             .join(Cinema, Cinema.id == Screen.cinema_id)
-            .where(Show.id.in_(show_ids), Cinema.business_id == business.id)
+            .where(Show.id.in_({s.show_id for s in scans}), Cinema.business_id == business.id)
         )
-    )
-    if owned != show_ids:
-        raise ApiError("not_found", "No such show")
-    results = [await _one(db, user, device, s, now) for s in scans]
-    return SyncOut(results=results, shows=[await _count(db, sid) for sid in sorted(show_ids)])
+    ).tuples()
+    starts = {show_id: at for show_id, at in rows}
+    results = [
+        await _one(db, user, device, s, now, floor=starts[s.show_id] - EARLIEST)
+        if s.show_id in starts
+        else SyncResult(client_scan_id=s.client_scan_id, status="rejected")
+        for s in scans
+    ]
+    return SyncOut(results=results, shows=[await _count(db, sid) for sid in sorted(starts)])
 
 
 async def flagged(db: AsyncSession, business: Business, show_id: str, now: datetime) -> Flagged:

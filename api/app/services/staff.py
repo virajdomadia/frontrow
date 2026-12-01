@@ -309,7 +309,7 @@ async def decide_business(
         "suspend": (BusinessStatus.VERIFIED,),
         "reinstate": (BusinessStatus.SUSPENDED,),
     }[body.action]
-    if business.slug == demo_door.SLUG:  # the demo door's sandbox must never go public
+    if business.id == demo_door.SANDBOX_ID:  # the demo door's sandbox must never go public
         raise ApiError("conflict", "The demo door's sandbox can't be approved")
     if business.status not in allowed:
         raise ApiError("conflict", f"Not possible for a {business.status.value} business")

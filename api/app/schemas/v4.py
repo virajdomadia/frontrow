@@ -42,7 +42,8 @@ class SyncResult(ApiModel):
     status: SyncStatus = Field(
         description="`confirmed`: the first scan of the ticket the server saw. "
         "`duplicate_flagged`: the ticket was already in. `rejected`: no such ticket for the show "
-        "(refunded after the list was made)."
+        "(refunded after the list was made), or a show this account can't scan (each scan is "
+        "decided alone, so one never blocks the rest)."
     )
     seat: str | None = None
     first_in_at: datetime | None = Field(default=None, description="When the ticket was admitted.")
