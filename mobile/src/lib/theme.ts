@@ -17,6 +17,12 @@ export const color = {
   mintInk: "#1F6B55", // mint text on paper (AA)
   amberInk: "#8A4A10", // amber text on paper (AA)
   line: "rgba(42,11,30,0.14)",
+  // Seat map (web globals.css): tier colours, someone else's hold, sold.
+  classic: "#5E9BD3",
+  prime: "#D9A42C",
+  recliner: "#A35BDB",
+  held: "#A8949F",
+  sold: "#3A1230",
 } as const;
 
 export const radius = { chip: 5, btn: 6, card: 10 } as const;

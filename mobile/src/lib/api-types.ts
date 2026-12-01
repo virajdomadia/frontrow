@@ -59,7 +59,8 @@ export interface paths {
         put?: never;
         /**
          * Demo Token
-         * @description One tap in the v4 app: a bearer session for the demo owner or staff (both view-only).
+         * @description One tap in the v4 app: a bearer session for the demo customer, owner or staff (the
+         *     owner and staff are view-only). Holds key on the session's own sid.
          */
         post: operations["demo_token_auth_demo_token_post"];
         delete?: never;
@@ -114,7 +115,7 @@ export interface paths {
         /**
          * Create Token
          * @description Bearer session for the v4 app (`sessions.kind = mobile`, 90 days), from a code sent by
-         *     `POST /auth/code` (existing accounts only).
+         *     `POST /auth/code`. A new email signs up as a customer: 422 `name_required` until `name`.
          */
         post: operations["create_token_auth_token_post"];
         /** Delete Token */
@@ -1859,10 +1860,10 @@ export interface components {
         DemoToken: {
             /**
              * As
-             * @description The phone app's demo roles (customers book on the website).
+             * @description Which seeded demo account the phone app signs in as.
              * @enum {string}
              */
-            as: "owner" | "staff";
+            as: "customer" | "owner" | "staff";
         };
         /** FilmCard */
         FilmCard: {
@@ -3970,6 +3971,11 @@ export interface components {
             code: string;
             /** Email */
             email: string;
+            /**
+             * Name
+             * @description New customers only.
+             */
+            name?: string | null;
         };
         /** Verify */
         Verify: {

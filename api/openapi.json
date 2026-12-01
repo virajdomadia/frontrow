@@ -922,8 +922,9 @@
       "DemoToken": {
         "properties": {
           "as": {
-            "description": "The phone app's demo roles (customers book on the website).",
+            "description": "Which seeded demo account the phone app signs in as.",
             "enum": [
+              "customer",
               "owner",
               "staff"
             ],
@@ -5726,6 +5727,19 @@
             "maxLength": 254,
             "title": "Email",
             "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "New customers only.",
+            "title": "Name"
           }
         },
         "required": [
@@ -5999,7 +6013,7 @@
     },
     "/auth/demo/token": {
       "post": {
-        "description": "One tap in the v4 app: a bearer session for the demo owner or staff (both view-only).",
+        "description": "One tap in the v4 app: a bearer session for the demo customer, owner or staff (the\nowner and staff are view-only). Holds key on the session's own sid.",
         "operationId": "demo_token_auth_demo_token_post",
         "requestBody": {
           "content": {
@@ -6118,7 +6132,7 @@
         ]
       },
       "post": {
-        "description": "Bearer session for the v4 app (`sessions.kind = mobile`, 90 days), from a code sent by\n`POST /auth/code` (existing accounts only).",
+        "description": "Bearer session for the v4 app (`sessions.kind = mobile`, 90 days), from a code sent by\n`POST /auth/code`. A new email signs up as a customer: 422 `name_required` until `name`.",
         "operationId": "create_token_auth_token_post",
         "requestBody": {
           "content": {

@@ -135,15 +135,21 @@ async def demo(
     if user is None:
         raise ApiError("not_found", "The demo accounts aren't seeded yet")
     if body.as_ == "customer":
-        await demo_svc.reset(db, user, now=datetime.now(UTC))
-        await demo_svc.ensure_bookings(db, redis, user, now=datetime.now(UTC))
-        try:
-            await waitlist.ensure_demo(request.app, db, redis, user, now=datetime.now(UTC))
-        except Exception:  # the sign-in matters more than the demo's waitlist offer
-            log.exception("could not set up the demo customer's waitlist")
-            await db.rollback()
-            await db.refresh(user)
+        await _fresh_demo_customer(request, db, redis, user)
     return await _start_web_session(request, response, db, user)
+
+
+async def _fresh_demo_customer(
+    request: Request, db: AsyncSession, redis: Redis | None, user: User
+) -> None:
+    await demo_svc.reset(db, user, now=datetime.now(UTC))
+    await demo_svc.ensure_bookings(db, redis, user, now=datetime.now(UTC))
+    try:
+        await waitlist.ensure_demo(request.app, db, redis, user, now=datetime.now(UTC))
+    except Exception:  # the sign-in matters more than the demo's waitlist offer
+        log.exception("could not set up the demo customer's waitlist")
+        await db.rollback()
+        await db.refresh(user)
 
 
 @router.post("/sign-out", status_code=204)
@@ -163,14 +169,23 @@ async def me(response: Response, db: Db, auth: Annotated[Auth, Depends(require_a
 @router.post("/token", response_model=Token, status_code=201)
 async def create_token(body: TokenRequest, request: Request, db: Db, redis: Rds) -> Token:
     """Bearer session for the v4 app (`sessions.kind = mobile`, 90 days), from a code sent by
-    `POST /auth/code` (existing accounts only)."""
+    `POST /auth/code`. A new email signs up as a customer: 422 `name_required` until `name`."""
     email = svc.normalise_email(body.email)
     user = await db.scalar(select(User).where(User.email == email))
-    await svc.check_code(redis, _settings(request), email, body.code, consume=user is not None)
     if user is None:
-        raise ApiError("code_invalid", "Sign up on the website first", status=401)
+        user = await svc.verify(
+            db, redis, _settings(request), email=email, code=body.code, door="customer",
+            name=body.name, business=None,
+        )  # fmt: skip
+    else:
+        await svc.check_code(redis, _settings(request), email, body.code, consume=True)
     token, session = await svc.create_session(
-        db, _settings(request), user, kind=SessionKind.MOBILE, sid=None, now=datetime.now(UTC)
+        db,
+        _settings(request),
+        user,
+        kind=SessionKind.MOBILE,
+        sid=svc.new_sid(),
+        now=datetime.now(UTC),
     )
     return Token(token=token, expires_at=session.expires_at, me=await me_of(db, user))
 
@@ -182,15 +197,23 @@ async def demo_token(
     db: Db,
     redis: Annotated[Redis | None, Depends(optional_redis)],
 ) -> Token:
-    """One tap in the v4 app: a bearer session for the demo owner or staff (both view-only)."""
+    """One tap in the v4 app: a bearer session for the demo customer, owner or staff (the
+    owner and staff are view-only). Holds key on the session's own sid."""
     ip = svc.client_ip(request, _settings(request))
     if redis is not None and ip:
         await rate_limit(redis, f"demo:{ip}", 10)
     user = await db.scalar(select(User).where(User.email == svc.DEMO_EMAILS[body.as_]))
     if user is None:
         raise ApiError("not_found", "The demo accounts aren't seeded yet")
+    if body.as_ == "customer":
+        await _fresh_demo_customer(request, db, redis, user)
     token, session = await svc.create_session(
-        db, _settings(request), user, kind=SessionKind.MOBILE, sid=None, now=datetime.now(UTC)
+        db,
+        _settings(request),
+        user,
+        kind=SessionKind.MOBILE,
+        sid=svc.new_sid(),
+        now=datetime.now(UTC),
     )
     return Token(token=token, expires_at=session.expires_at, me=await me_of(db, user))
 

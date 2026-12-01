@@ -57,14 +57,15 @@ class Demo(ApiModel):
 
 
 class DemoToken(ApiModel):
-    as_: Literal["owner", "staff"] = Field(
-        alias="as", description="The phone app's demo roles (customers book on the website)."
+    as_: Literal["customer", "owner", "staff"] = Field(
+        alias="as", description="Which seeded demo account the phone app signs in as."
     )
 
 
 class TokenRequest(ApiModel):
     email: str = Field(max_length=254)
     code: str = Field(pattern=r"^\d{6}$")
+    name: str | None = Field(default=None, max_length=80, description="New customers only.")
 
 
 class Token(ApiModel):

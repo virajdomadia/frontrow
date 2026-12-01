@@ -77,6 +77,20 @@ export function Stat({ value, label, tone }: { value: string | number; label: st
   );
 }
 
+/** A choice among a few (show times, languages, seat count). */
+export function Chip({ label, on, onPress, disabled }: { label: string; on?: boolean; onPress: () => void; disabled?: boolean }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: !!on, disabled: !!disabled }}
+      onPress={disabled ? undefined : onPress}
+      style={({ pressed }) => [s.chip, on && s.chipOn, disabled && { opacity: 0.45 }, pressed && { transform: [{ scale: 0.97 }] }]}
+    >
+      <Text style={[s.chipText, on && { color: color.oxbloodInk }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 export const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.plum },
   pad: { padding: 20, gap: 16 },
@@ -101,4 +115,9 @@ export const s = StyleSheet.create({
   card: { backgroundColor: color.plum2, borderRadius: radius.card, borderWidth: 1, borderColor: color.line, padding: 16, gap: 10 },
   stat: { fontFamily: font.cond, fontSize: 40, lineHeight: 44 },
   statLabel: { fontSize: 13, color: color.ink2 },
+  chip: { minHeight: 40, justifyContent: "center", paddingHorizontal: 12, borderRadius: radius.chip, borderWidth: 1, borderColor: "rgba(42,11,30,0.22)", backgroundColor: color.paper },
+  chipOn: { backgroundColor: color.oxblood, borderColor: color.oxblood },
+  chipText: { fontSize: 15, fontWeight: "600", color: color.ink },
+  h2: { fontFamily: font.cond, fontSize: 22, color: color.ink, marginTop: 6 },
+  meta: { fontSize: 13, color: color.ink2 },
 });

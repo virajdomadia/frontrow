@@ -9,13 +9,18 @@ export type Token = Schemas["Token"];
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "https://frontrow-api.virajdomadia.com").replace(/\/$/, "");
 export const WEB_URL = process.env.EXPO_PUBLIC_WEB_URL ?? "https://frontrow.virajdomadia.com";
 
+/** Posters and other site images live on the website ("/img/posters/x.png"). */
+export const asset = (url: string) => (url.startsWith("http") ? url : WEB_URL + url);
+
 export class ApiError extends Error {
   status: number;
   code: string;
-  constructor(status: number, code: string, message: string) {
+  details: Record<string, unknown> | undefined;
+  constructor(status: number, code: string, message: string, details?: Record<string, unknown>) {
     super(message);
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -42,7 +47,7 @@ export async function call<T>(
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     const err = data?.error;
-    throw new ApiError(res.status, err?.code ?? "error", err?.message ?? `Request failed (${res.status})`);
+    throw new ApiError(res.status, err?.code ?? "error", err?.message ?? `Request failed (${res.status})`, err?.details);
   }
   return data as T;
 }

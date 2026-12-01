@@ -21,3 +21,6 @@ export function appLinks(env: Record<string, string | undefined> = process.env):
   if (!expoGo && !apk) return null;
   return { expoGo, apk, qr: (expoGo ?? apk)! };
 }
+
+/** Where `/app-pay` sends the payment back: the app's own scheme (or Expo Go's), never a website. */
+export const appReturn = (back: string | null) => ok(back ?? undefined, ["frontrow:", "exp:", "exps:"]);
