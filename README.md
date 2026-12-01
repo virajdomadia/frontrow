@@ -132,7 +132,7 @@ Payments: with `RAZORPAY_KEY_ID` + `RAZORPAY_KEY_SECRET` set on the api, checkou
 
 Push (v4): set `PUSH_ENABLED=true` on the api to send pushes through Expo (add `EXPO_ACCESS_TOKEN` only if the Expo project turns on enhanced push security). The app registers a phone after sign-in once it is built with an EAS project id (`npx eas-cli init`); Expo Go on Android doesn't receive remote push, so use the APK or a dev build. Without it nothing is sent and nothing else changes.
 
-Tests: `cd api && TEST_DATABASE_URL=… TEST_REDIS_URL=redis://localhost:6379/15 uv run pytest` (128) · `cd web && pnpm test` (20).
+Tests: `cd api && TEST_DATABASE_URL=… TEST_REDIS_URL=redis://localhost:6379/15 uv run pytest` (186) · `cd web && pnpm test` (24) · `cd mobile && npm test` (17).
 
 Ports 3000/8000 are used by another project on this machine, so the examples use 8002.
 
