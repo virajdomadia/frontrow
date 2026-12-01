@@ -31,7 +31,7 @@ def scan(ticket_id: str, show_id: str, at: datetime) -> dict:
     }
 
 
-async def shows_of(db: AsyncSession, business_id: uuid.UUID) -> int:
+async def shows_of(db: AsyncSession, business_id: uuid.UUID) -> int | None:
     return await db.scalar(
         select(func.count())
         .select_from(Show)
@@ -68,7 +68,7 @@ async def test_h1_a_squatted_demo_door_slug_changes_nothing(
         )
         await db.commit()
         before = await shows_of(db, old_id)
-        assert before > 0
+        assert before is not None and before > 0
 
         h = await demo_owner(phone)
         door = await phone.post("/demo/door", headers=h)
@@ -78,9 +78,11 @@ async def test_h1_a_squatted_demo_door_slug_changes_nothing(
         sandbox = await db.get(Business, demo_door.SANDBOX_ID)
         assert sandbox is not None and sandbox.status == BusinessStatus.REJECTED
         show = await db.get(Show, uuid.UUID(door.json()["show"]["id"]))
+        assert show is not None
         screen = await db.get(Screen, show.screen_id)
+        assert screen is not None
         cinema = await db.get(Cinema, screen.cinema_id)
-        assert cinema.business_id == demo_door.SANDBOX_ID
+        assert cinema is not None and cinema.business_id == demo_door.SANDBOX_ID
 
         # the demo owner gets nothing of the squatter's
         theirs = await db.scalar(
@@ -183,9 +185,10 @@ async def test_l5_a_phone_clock_in_the_past_cant_backdate_admission(
             headers=h,
         )
         assert res.json()["results"][0]["status"] == "confirmed"
-        show = await db.get(Show, uuid.UUID(show_id))
         stamped = await db.scalar(select(Ticket.checked_in_at).where(Ticket.id == tid))
-        assert stamped >= show.starts_at - timedelta(hours=6)
+        assert stamped is not None and stamped >= datetime.now(UTC) - timedelta(
+            days=1, minutes=5
+        )  # not 1970
 
 
 async def test_l2_l3_a_push_token_stays_with_its_live_session(

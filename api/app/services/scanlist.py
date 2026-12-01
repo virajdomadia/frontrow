@@ -48,6 +48,7 @@ from app.services.owner import own_show
 log = logging.getLogger(__name__)
 
 EARLIEST = timedelta(hours=6)  # the doors never open sooner than this before the show
+LATE = timedelta(days=1)  # a scan up to a day old always keeps its time, whatever the show
 _DEV_SEED = hashlib.sha256(b"frontrow-dev-scan-list-key").digest()
 _warned = False
 
@@ -243,7 +244,7 @@ async def sync(
     ).tuples()
     starts = {show_id: at for show_id, at in rows}
     results = [
-        await _one(db, user, device, s, now, floor=starts[s.show_id] - EARLIEST)
+        await _one(db, user, device, s, now, floor=min(starts[s.show_id] - EARLIEST, now - LATE))
         if s.show_id in starts
         else SyncResult(client_scan_id=s.client_scan_id, status="rejected")
         for s in scans
