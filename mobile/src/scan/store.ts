@@ -113,3 +113,8 @@ export async function forgetScans(showId: string): Promise<void> {
 export async function clearDoor(): Promise<void> {
   await (await db()).execAsync("DELETE FROM lists; DELETE FROM scans;");
 }
+
+export async function pendingCount(): Promise<number> {
+  const row = await (await db()).getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM scans WHERE status = 'pending'");
+  return row?.n ?? 0;
+}

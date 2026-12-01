@@ -1,7 +1,8 @@
 import * as SecureStore from "expo-secure-store";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Platform } from "react-native";
-import { clearDoor } from "@/scan/store";
+import { signOutBlock } from "@/scan/core";
+import { clearDoor, pendingCount } from "@/scan/store";
 import { syncNow } from "@/scan/sync";
 import { clearWallet } from "@/wallet/store";
 import { ApiError, call, type Me, type Token } from "./api";
@@ -40,7 +41,8 @@ type Session = {
   token: string | null;
   me: Me | null;
   signIn: (t: Token) => Promise<void>;
-  signOut: () => Promise<void>;
+  /** Returns why it didn't sign out (unsynced door scans), or null once signed out. */
+  signOut: (opts?: { discardScans?: boolean }) => Promise<{ pending: number; message: string } | null>;
 };
 
 const Ctx = createContext<Session | null>(null);
@@ -85,8 +87,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setMe(t.me);
   }, []);
 
-  const signOut = useCallback(async () => {
+  const signOut = useCallback(async (opts: { discardScans?: boolean } = {}) => {
     await syncNow(token).catch(() => undefined); // queued door scans reach the server if they can
+    const pending = await pendingCount().catch(() => 0);
+    const message = signOutBlock(pending, !!opts.discardScans);
+    if (message) return { pending, message };
     await forgetPush(token);
     await cancelHoldReminder();
     if (token && !(await revoke(token))) await unrevoked.set(token);
@@ -94,6 +99,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await clearPhone(); // the next person on this phone doesn't get your tickets or customers
     setToken(null);
     setMe(null);
+    return null;
   }, [token]);
 
   const value = useMemo(() => ({ ready, token, me, signIn, signOut }), [ready, token, me, signIn, signOut]);

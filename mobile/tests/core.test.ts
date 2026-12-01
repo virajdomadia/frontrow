@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import nacl from "tweetnacl";
-import { applySync, counts, decide, openList, tokenHash, type LocalScan, type ScanList } from "../src/scan/core.ts";
+import { applySync, counts, decide, openList, signOutBlock, tokenHash, type LocalScan, type ScanList } from "../src/scan/core.ts";
 
 const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
 const keys = nacl.sign.keyPair.fromSeed(new Uint8Array(32).fill(7));
@@ -76,4 +76,11 @@ test("pending is never counted as confirmed", () => {
 test("a scan of a ticket the server already confirmed isn't pending twice", () => {
   const mine = [scanOf("t3", "pending")];
   assert.equal(counts(list, mine).pending, 0);
+});
+
+test("unsynced scans block a plain sign-out; only an explicit discard goes ahead", () => {
+  assert.equal(signOutBlock(0, false), null);
+  assert.equal(signOutBlock(2, false), "2 scans haven't synced yet. Connect to sync them before signing out.");
+  assert.equal(signOutBlock(1, false), "1 scan hasn't synced yet. Connect to sync it before signing out.");
+  assert.equal(signOutBlock(2, true), null); // "Sign out anyway and discard 2 scans", confirmed
 });

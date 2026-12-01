@@ -6,11 +6,13 @@ import { useSession } from "@/lib/session";
 import { color, font, radius } from "@/lib/theme";
 import { nextShow, useToday, useTomorrow } from "@/lib/today";
 import { Body, s, Stat } from "@/lib/ui";
+import { useSignOut } from "@/lib/TabTitle";
 
 /** Today board: today's sales and every show's fill, refreshed live; tap a show to scan its door. */
 export default function Today() {
   const router = useRouter();
-  const { me, signOut } = useSession();
+  const { me } = useSession();
+  const signOut = useSignOut();
   const { data, error, loading, load } = useToday();
   const tomorrow = useTomorrow(!!data && !nextShow(data.shows));
   const business = me?.businesses[0];
@@ -27,10 +29,7 @@ export default function Today() {
           </View>
           <Pressable
             accessibilityRole="button"
-            onPress={async () => {
-              await signOut();
-              router.replace("/sign-in");
-            }}
+            onPress={() => void signOut()}
             hitSlop={12}
           >
             <Text style={st.signOut}>Sign out</Text>
