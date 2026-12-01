@@ -39,12 +39,13 @@ async def book(app: FastAPI, who: str, show_id: uuid.UUID, seats: list[str]) -> 
 
 
 async def test_demo_owner_is_read_only(db_engine: AsyncEngine, db_app: FastAPI) -> None:
-    """Every owner write (and the door) answers 403 `demo_read_only` for the demo owner."""
+    """Every owner write answers 403 `demo_read_only` for the demo owner. The door's routes are
+    walled to the demo door's sandbox instead (test_demo_door)."""
     await seed(db_engine, now=datetime.now(UTC))
     writes = [
         (method.upper(), path)
         for path, ops in db_app.openapi()["paths"].items()
-        if path.startswith(("/owner", "/checkin")) and path != "/owner/screens/preview"
+        if path.startswith("/owner") and path != "/owner/screens/preview"
         for method in ops
         if method != "get" and (method, path) != ("post", "/owner/business")  # tested below
     ]

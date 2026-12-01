@@ -26,7 +26,7 @@ async def test_demo_token_for_owner_and_staff(db_engine: AsyncEngine, db_app: Fa
         door = await phone.post(
             "/checkin", json={"token": "x" * 20, "show_id": body["me"]["id"]}, headers=headers
         )
-        assert door.status_code == 403  # still view-only
+        assert door.status_code == 404  # the door: the demo door's sandbox shows only
 
         staff = (await phone.post("/auth/demo/token", json={"as": "staff"})).json()
         assert staff["me"]["is_staff"]

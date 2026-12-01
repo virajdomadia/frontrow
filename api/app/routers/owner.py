@@ -43,9 +43,18 @@ from app.schemas.owner import (
 )
 from app.schemas.shows import SeatState
 from app.schemas.v3 import Heatmap, OwnerWeek, SalesReport
-from app.schemas.v4 import Flagged, ScanKey, SignedScanList, SyncIn, SyncOut
+from app.schemas.v4 import (
+    DemoDoor,
+    DemoDoorShow,
+    DemoDoorTicket,
+    Flagged,
+    ScanKey,
+    SignedScanList,
+    SyncIn,
+    SyncOut,
+)
 from app.services import auth as auth_svc
-from app.services import boxoffice, holds, money, push, scanlist, waitlist
+from app.services import boxoffice, demo_door, holds, money, push, scanlist, waitlist
 from app.services import orders as order_svc
 from app.services import owner as svc
 from app.services import shows as seat_svc
@@ -68,6 +77,8 @@ door = APIRouter(tags=["theatre owner"])
 Db = Annotated[AsyncSession, Depends(get_session)]
 Own = Annotated[Owner, Depends(require_owner)]
 Writer = Annotated[Owner, Depends(require_owner_writer)]  # the demo owner only looks
+# The door's routes: the demo owner acts for the demo door's sandbox only (services.demo_door).
+DoorOwner = Annotated[Owner, Depends(auth_svc.require_door)]
 OptRedis = Annotated[Redis | None, Depends(optional_redis)]
 
 
@@ -221,7 +232,7 @@ async def bookings(
 
 @door.post("/checkin", response_model=CheckInResult)
 async def check_in(
-    body: CheckIn, request: Request, response: Response, db: Db, owner: Writer
+    body: CheckIn, request: Request, response: Response, db: Db, owner: DoorOwner
 ) -> CheckInResult:
     """The door (B10): valid once; then "already checked in at HH:MM"; wrong show; not a
     ticket. Only the business that owns the show can scan it."""
@@ -240,7 +251,7 @@ async def check_in(
 
 @router.get("/shows/{show_id}/scan-list", response_model=SignedScanList)
 async def scan_list(
-    show_id: str, request: Request, response: Response, db: Db, owner: Writer
+    show_id: str, request: Request, response: Response, db: Db, owner: DoorOwner
 ) -> SignedScanList:
     """The show's tickets for a phone to check offline, signed with Ed25519. Each ticket is a
     hash of its QR token, never the token. 503 `scan_list_unavailable` until the key is set."""
@@ -250,17 +261,38 @@ async def scan_list(
 
 
 @router.get("/shows/{show_id}/flagged", response_model=Flagged)
-async def flagged(show_id: str, response: Response, db: Db, owner: Writer) -> Flagged:
+async def flagged(show_id: str, response: Response, db: Db, owner: DoorOwner) -> Flagged:
     """Offline scans the server didn't confirm (a ticket already in, or refunded since)."""
     return await scanlist.flagged(db, owner.business, show_id, _now(response))
 
 
 @door.post("/checkins/sync", response_model=SyncOut)
-async def sync_checkins(body: SyncIn, response: Response, db: Db, owner: Writer) -> SyncOut:
+async def sync_checkins(body: SyncIn, response: Response, db: Db, owner: DoorOwner) -> SyncOut:
     """A phone's offline scans, in its order. Idempotent per `client_scan_id`; the first scan
     of a ticket to reach the server is `confirmed`, later ones `duplicate_flagged`."""
     return await scanlist.sync(
         db, owner.business, owner.auth.user, body.device, body.scans, _now(response)
+    )
+
+
+@door.post("/demo/door", response_model=DemoDoor)
+async def open_demo_door(
+    request: Request, response: Response, db: Db, owner: Own, reset: bool = False
+) -> DemoDoor:
+    """The demo owner's door: a sandbox show with demo tickets to scan (online or offline) and
+    sync. Shared; it resets after 15 idle minutes, or now with `reset=true`."""
+    if not auth_svc.is_demo(owner.auth.user):
+        raise ApiError("forbidden", "The demo door is for the demo account. Scan your own shows.")
+    door = await demo_door.open_door(db, request.app.state.settings, _now(response), reset=reset)
+    return DemoDoor(
+        show=DemoDoorShow(
+            id=door.show.id,
+            film=door.film,
+            starts_at=door.show.starts_at,
+            screen=f"{demo_door.CINEMA}, Screen 1",
+        ),
+        tickets=[DemoDoorTicket(seat=t.seat, qr_token=t.qr_token) for t in door.tickets],
+        scanned=door.scanned,
     )
 
 

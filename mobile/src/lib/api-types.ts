@@ -184,6 +184,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/demo/door": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open Demo Door
+         * @description The demo owner's door: a sandbox show with demo tickets to scan (online or offline) and
+         *     sync. Shared; it resets after 15 idle minutes, or now with `reset=true`.
+         */
+        post: operations["open_demo_door_demo_door_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/demo/hall": {
         parameters: {
             query?: never;
@@ -1858,6 +1879,44 @@ export interface components {
              * @enum {string}
              */
             as: "customer" | "owner" | "staff";
+        };
+        /** DemoDoor */
+        DemoDoor: {
+            /**
+             * Scanned
+             * @description Demo tickets already let in (reset after 15 idle minutes).
+             */
+            scanned: number;
+            show: components["schemas"]["DemoDoorShow"];
+            /** Tickets */
+            tickets: components["schemas"]["DemoDoorTicket"][];
+        };
+        /** DemoDoorShow */
+        DemoDoorShow: {
+            /** Film */
+            film: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Screen */
+            screen: string;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+        };
+        /** DemoDoorTicket */
+        DemoDoorTicket: {
+            /**
+             * Qr Token
+             * @description A demo ticket's QR, for the demo door only.
+             */
+            qr_token: string;
+            /** Seat */
+            seat: string;
         };
         /** DemoHall */
         DemoHall: {
@@ -4399,6 +4458,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SyncOut"];
+                };
+            };
+            /** @description Error envelope (06 §C) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    open_demo_door_demo_door_post: {
+        parameters: {
+            query?: {
+                reset?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoDoor"];
                 };
             };
             /** @description Error envelope (06 §C) */

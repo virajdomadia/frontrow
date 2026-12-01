@@ -1,4 +1,4 @@
-"""v4 M5b contract: the signed scan list and the offline scan sync."""
+"""v4 contracts: the signed scan list and the offline scan sync (M5b), and the demo door."""
 
 from datetime import datetime
 from typing import Literal
@@ -74,3 +74,21 @@ class Flagged(ApiModel):
     admitted: int
     sold: int
     flagged: list[FlaggedScan]
+
+
+class DemoDoorShow(ApiModel):
+    id: UUID
+    film: str
+    starts_at: datetime
+    screen: str
+
+
+class DemoDoorTicket(ApiModel):
+    seat: str
+    qr_token: str = Field(description="A demo ticket's QR, for the demo door only.")
+
+
+class DemoDoor(ApiModel):
+    show: DemoDoorShow
+    tickets: list[DemoDoorTicket]
+    scanned: int = Field(description="Demo tickets already let in (reset after 15 idle minutes).")

@@ -100,3 +100,8 @@ export async function savedShows(): Promise<ScanList["show"][]> {
     .filter((s): s is ScanList["show"] => !!s)
     .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
 }
+
+/** The demo door was reset: this phone forgets its scans of that show too. */
+export async function forgetScans(showId: string): Promise<void> {
+  await (await db()).runAsync("DELETE FROM scans WHERE show_id = ?", showId);
+}
