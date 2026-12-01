@@ -4,8 +4,9 @@ import { color, font } from "@/lib/theme";
 
 /** Frontrow staff tabs: approvals and support on the phone; catalogue, requests, refunds, payouts and moderation stay on the website. */
 export default function StaffTabs() {
-  const { token } = useSession();
+  const { token, me } = useSession();
   if (!token) return <Redirect href="/sign-in" />;
+  if (me && !me.is_staff) return <Redirect href="/" />; // a link for another role: your own tabs
   return (
     <Tabs
       screenOptions={{

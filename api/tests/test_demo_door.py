@@ -140,7 +140,8 @@ async def test_the_demo_door_is_walled_off_from_real_cinemas_tickets_and_money(
                 }
             ],
         }
-        assert (await phone.post("/checkins/sync", json=sync, headers=h)).status_code == 404
+        synced = (await phone.post("/checkins/sync", json=sync, headers=h)).json()
+        assert synced["results"][0]["status"] == "rejected"
         real = await db.get(Ticket, uuid.UUID(real_tid))
         assert real is not None and real.checked_in_at is None
 

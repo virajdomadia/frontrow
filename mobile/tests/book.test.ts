@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import QRCode from "qrcode";
-import { gesture, isTap, payMode, qrRuns, reminderAt, tillKey } from "../src/book/logic.ts";
+import { gesture, isTap, payClock, payMode, qrRuns, reminderAt, tillKey } from "../src/book/logic.ts";
 import { pickTogether } from "../../web/src/components/booking/holds.ts";
 
 const view = { w: 300, h: 300 };
@@ -70,4 +70,14 @@ test("a counter sale retried with the same seats reuses its key; new seats get a
   assert.equal(first.key, "key1aaaaa");
   assert.equal(tillKey(first, ["a", "b"], fresh), first); // the answer was lost: same sale again
   assert.equal(tillKey(first, ["a", "c"], fresh).key, "key2aaaaa");
+});
+
+test("the pay screen counts down the seat hold, not the longer pay window", () => {
+  const t0 = Date.parse("2026-12-01T10:00:00Z");
+  const order = { status: "pending", hold_expires_at: "2026-12-01T10:10:00Z", pay_by: "2026-12-01T10:15:00Z" };
+  assert.deepEqual(payClock(order, t0), { phase: "held", left: 600_000 });
+  assert.deepEqual(payClock(order, t0 + 12 * 60_000), { phase: "lapsed", left: 180_000 }); // hold gone, can still pay
+  assert.deepEqual(payClock({ ...order, hold_expires_at: null }, t0), { phase: "lapsed", left: 900_000 }); // no hold known: no promise
+  assert.deepEqual(payClock(order, t0 + 16 * 60_000), { phase: "closed", left: 0 });
+  assert.deepEqual(payClock({ ...order, status: "paid" }, t0), { phase: "closed", left: 0 });
 });

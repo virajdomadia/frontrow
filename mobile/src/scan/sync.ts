@@ -20,6 +20,7 @@ export function syncNow(token: string | null): Promise<number> {
         if (batch.length === 0) return settled;
         const out = await call<SyncOut>("/checkins/sync", {
           token,
+          timeoutMs: 20_000,
           body: {
             device,
             scans: batch.map(({ client_scan_id, show_id, ticket_id, scanned_at }) => ({ client_scan_id, show_id, ticket_id, scanned_at })),

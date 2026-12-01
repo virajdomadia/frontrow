@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, PanResponder, Platform, ScrollView, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
+import { AccessibilityInfo, PanResponder, Platform, Pressable, ScrollView, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
 import { hitTest, layoutBox, SEAT, type Box, type SeatIndex, type TierToken } from "../../../web/src/components/seat-map/core.ts";
 import { fit, toLayout, type Size } from "../../../web/src/components/seat-map/viewbox.ts";
 import { color, font, radius } from "@/lib/theme";
@@ -9,19 +9,20 @@ import { gesture, isTap, type Touch } from "./logic";
 export type Look = "free" | "mine" | "held" | "sold" | "off" | "blocked";
 
 const fill = (look: Look, tier: TierToken) =>
-  look === "mine" ? color.ink : look === "held" ? color.held : look === "blocked" ? color.amber : look === "sold" || look === "off" ? color.plum3 : color[tier];
+  look === "mine" ? color.ink : look === "held" ? color.held : look === "blocked" ? color.paper2 : look === "sold" || look === "off" ? color.plum3 : color[tier];
 
 /**
  * The hall on a phone: the web's seat-map core places the seats and finds the one under a tap;
  * the web's camera maths (viewbox.ts) zoom and pan. One finger pans, two pinch, a still tap
  * picks. The seats are drawn once in layout units; a gesture only moves one transform.
- * With a screen reader on, the free seats are listed by row as buttons instead.
+ * With a screen reader on (or "List the seats"), the free seats are listed by row as buttons.
  */
 export function SeatMap({ index, lookOf, palette, onTap, version }: { index: SeatIndex; lookOf: (id: string) => Look; palette: Record<string, TierToken>; onTap: (id: string) => void; version: string }) {
   const content = useMemo(() => layoutBox(index.layout), [index]);
   const [view, setView] = useState<Size | null>(null);
   const [box, setBox] = useState<Box | null>(null);
   const [reader, setReader] = useState(false);
+  const [listed, setListed] = useState(false);
   const live = useRef({ view, box, content, onTap, index });
   live.current = { view, box, content, onTap, index };
   const start = useRef<{ box: Box; touches: Touch[]; at: number } | null>(null);
@@ -69,9 +70,22 @@ export function SeatMap({ index, lookOf, palette, onTap, version }: { index: Sea
     setBox(fit(content, v, 12));
   };
 
-  if (reader) return <SeatList index={index} lookOf={lookOf} onTap={onTap} />;
+  const toggle = (
+    <Pressable accessibilityRole="button" hitSlop={10} onPress={() => setListed((x) => !x)} style={{ alignSelf: "flex-end", minHeight: 32, justifyContent: "center" }}>
+      <Text style={{ fontSize: 14, color: color.ink2, textDecorationLine: "underline" }}>{listed ? "Show the map" : "List the seats"}</Text>
+    </Pressable>
+  );
+  if (reader || listed)
+    return (
+      <View style={{ flex: 1, gap: 4 }}>
+        {reader ? null : toggle}
+        <SeatList index={index} lookOf={lookOf} onTap={onTap} />
+      </View>
+    );
   const scale = view && box ? view.w / box.w : 0;
   return (
+    <View style={{ flex: 1, gap: 4 }}>
+    {toggle}
     <View
       style={{ flex: 1, overflow: "hidden", backgroundColor: color.plum2, borderRadius: radius.card, borderWidth: 1, borderColor: color.line }}
       onLayout={onLayout}
@@ -93,7 +107,24 @@ export function SeatMap({ index, lookOf, palette, onTap, version }: { index: Sea
         </View>
       ) : null}
     </View>
+    </View>
   );
+}
+
+/** What the seat colours other than the tiers mean (the tiers have their own legend). */
+export function StateLegend({ blocked }: { blocked?: boolean }) {
+  const items: [string, string][] = [
+    ["Yours", color.ink],
+    ["Held", color.held],
+    ["Sold", color.plum3],
+    ...(blocked ? ([["Blocked (outlined)", color.amberInk]] as [string, string][]) : []),
+  ];
+  return items.map(([label, c]) => (
+    <Text key={label} style={s.meta}>
+      <Text style={{ color: c }}>{"■ "}</Text>
+      {label}
+    </Text>
+  ));
 }
 
 /** Redrawn only when a seat changes (`version`), never on a pan or pinch frame. */
@@ -105,6 +136,16 @@ const Seats = memo(
         <View style={{ position: "absolute", left: stage.x, top: stage.y - 12, width: stage.w, height: 30, borderRadius: 6, backgroundColor: color.plum3, alignItems: "center", justifyContent: "center" }}>
           <Text style={{ fontFamily: font.condSemi, fontSize: 15, color: color.ink2, letterSpacing: 2 }}>{stage.label.toUpperCase()}</Text>
         </View>
+        {index.rows.map((row) =>
+          row.ends ? (
+            <Text
+              key={`${row.section}-${row.label}`}
+              style={{ position: "absolute", left: row.ends[0].x - 12, top: row.ends[0].y - 10, width: 24, textAlign: "center", fontFamily: font.condSemi, fontSize: 16, color: color.ink3 }}
+            >
+              {row.label}
+            </Text>
+          ) : null,
+        )}
         {index.seats.map((seat) => {
           const look = lookOf(seat.id);
           return (
@@ -119,6 +160,7 @@ const Seats = memo(
                 borderRadius: 5,
                 backgroundColor: fill(look, palette[seat.tier] ?? "classic"),
                 opacity: look === "sold" || look === "off" ? 0.7 : 1,
+                ...(look === "blocked" ? { borderWidth: 3, borderColor: color.amberInk } : null), // outlined: never mistaken for a tier
                 alignItems: "center",
                 justifyContent: "center",
               }}

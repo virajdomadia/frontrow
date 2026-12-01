@@ -7,13 +7,15 @@ import { rupees } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { color, font, radius } from "@/lib/theme";
 import { Body, Field, s } from "@/lib/ui";
+import { useSignOut } from "@/lib/TabTitle";
 
 type Film = Schemas["FilmCard"];
 
 /** Home: what's on now and coming soon, and a search by title or genre. */
 export default function Home() {
   const router = useRouter();
-  const { me, signOut } = useSession();
+  const { me } = useSession();
+  const signOut = useSignOut();
   const [home, setHome] = useState<Schemas["Home"] | null>(null);
   const [q, setQ] = useState("");
   const [found, setFound] = useState<Film[] | null>(null);
@@ -56,7 +58,7 @@ export default function Home() {
             <Text style={st.brand}>Frontrow</Text>
             <Text style={st.hi}>{me ? `Hi ${me.name.split(" ")[0]}` : "Book a film"}</Text>
           </View>
-          <Pressable accessibilityRole="button" hitSlop={12} onPress={async () => (await signOut(), router.replace("/sign-in"))}>
+          <Pressable accessibilityRole="button" hitSlop={12} onPress={() => void signOut()}>
             <Text style={st.signOut}>Sign out</Text>
           </Pressable>
         </SafeAreaView>

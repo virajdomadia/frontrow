@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { mmss } from "../../../../web/src/components/booking/holds.ts";
+import { payClock } from "@/book/logic";
 import { browserCheckout, modeOf, payNative, payWeb, type Paid } from "@/book/pay";
 import { ApiError, call, type Schemas } from "@/lib/api";
 import { istDay, istTime, rupees } from "@/lib/format";
@@ -95,11 +96,13 @@ export default function Pay() {
     return (
       <SafeAreaView style={[s.page, s.pad]}>
         <Body muted>{error ?? "Loading your order..."}</Body>
+        {error ? <Button label="My tickets" kind="quiet" onPress={() => router.replace("/customer/tickets")} /> : null}
       </SafeAreaView>
     );
 
-  const left = Math.max(0, Date.parse(order.pay_by) - now);
-  const open = order.status === "pending" && left > 0;
+  const clock = payClock(order, now);
+  const open = clock.phase !== "closed";
+  const again = () => router.replace({ pathname: "/book/[showId]", params: { showId: order.show.id } });
   const mode = modeOf(order);
   return (
     <SafeAreaView style={s.page} edges={["top", "bottom"]}>
@@ -124,7 +127,13 @@ export default function Pay() {
         </View>
         {open ? (
           <>
-            <Body muted>{`Your seats are held for ${mmss(left)}.`}</Body>
+            {clock.phase === "held" ? (
+              <Body muted>{`Your seats are held for ${mmss(clock.left)}.`}</Body>
+            ) : (
+              <Text style={st.lapsed} accessibilityLiveRegion="polite">
+                {`Your hold ended, so the seats may go to someone else. You can still pay for ${mmss(clock.left)}: if they've gone, you're refunded automatically.`}
+              </Text>
+            )}
             <Button label={mode === "demo" ? `Pay ${rupees(order.total_paise)} (test)` : `Pay ${rupees(order.total_paise)}`} busy={busy} onPress={pay} />
             <Text style={s.meta}>
               {mode === "demo"
@@ -135,9 +144,16 @@ export default function Pay() {
             </Text>
           </>
         ) : order.status === "pending" ? (
-          <Body>Time's up: the seats were released. Pick them again to book.</Body>
+          <>
+            <Body>Time's up: the seats were released. Pick them again to book.</Body>
+            <Button label="Pick seats again" onPress={again} />
+          </>
         ) : (
-          <Body>{`This order is ${order.status}.`}</Body>
+          <>
+            <Body>{`This order is ${order.status}.`}</Body>
+            <Button label="My tickets" onPress={() => router.replace("/customer/tickets")} />
+            <Button label="Back to the show" kind="quiet" onPress={again} />
+          </>
         )}
         {error ? (
           <Text style={s.error} accessibilityRole="alert">
@@ -153,4 +169,5 @@ const st = StyleSheet.create({
   title: { fontFamily: font.cond, fontSize: 30, color: color.ink },
   line: { flexDirection: "row", justifyContent: "space-between", gap: 12 },
   total: { fontFamily: font.cond, fontSize: 22, color: color.ink },
+  lapsed: { fontSize: 15, lineHeight: 21, color: color.amberInk },
 });

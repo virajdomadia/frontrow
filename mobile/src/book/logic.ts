@@ -77,3 +77,17 @@ export function tillKey(prev: Till, picked: string[], fresh: () => string): { ke
   const seats = [...picked].sort().join();
   return prev?.seats === seats ? prev : { key: fresh(), seats };
 }
+
+export type PayClock = { phase: "held" | "lapsed" | "closed"; left: number };
+
+/**
+ * What the pay screen counts down. While the seat hold lives: the hold (10 minutes), never the
+ * longer pay window (15). After it lapses the order can still be paid until `pay_by`, but the
+ * seats are no longer promised. Unknown hold: no promise either.
+ */
+export function payClock(order: { status: string; hold_expires_at?: string | null; pay_by: string }, now: number): PayClock {
+  const payLeft = Date.parse(order.pay_by) - now;
+  if (order.status !== "pending" || !(payLeft > 0)) return { phase: "closed", left: 0 };
+  const holdLeft = order.hold_expires_at ? Date.parse(order.hold_expires_at) - now : 0;
+  return holdLeft > 0 ? { phase: "held", left: Math.min(holdLeft, payLeft) } : { phase: "lapsed", left: payLeft };
+}

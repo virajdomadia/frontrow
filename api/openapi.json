@@ -38,6 +38,35 @@
         "title": "ApiErrorResponse",
         "type": "object"
       },
+      "AppPay": {
+        "description": "What `/app-pay` needs to open Razorpay for an app order, from the api, never the link.",
+        "properties": {
+          "amount_paise": {
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "film": {
+            "title": "Film",
+            "type": "string"
+          },
+          "key_id": {
+            "title": "Key Id",
+            "type": "string"
+          },
+          "razorpay_order_id": {
+            "title": "Razorpay Order Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key_id",
+          "razorpay_order_id",
+          "amount_paise",
+          "film"
+        ],
+        "title": "AppPay",
+        "type": "object"
+      },
       "BlockIn": {
         "properties": {
           "reason": {
@@ -2471,6 +2500,18 @@
       },
       "Order": {
         "properties": {
+          "app_pay_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "v4, pending Razorpay orders: for `/app-pay?order={id}&token=` (the website checkout the app opens in Expo Go), which reads `GET /orders/{id}/app-pay`.",
+            "title": "App Pay Token"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -5594,7 +5635,7 @@
             "title": "Seat"
           },
           "status": {
-            "description": "`confirmed`: the first scan of the ticket the server saw. `duplicate_flagged`: the ticket was already in. `rejected`: no such ticket for the show (refunded after the list was made).",
+            "description": "`confirmed`: the first scan of the ticket the server saw. `duplicate_flagged`: the ticket was already in. `rejected`: no such ticket for the show (refunded after the list was made), or a show this account can't scan (each scan is decided alone, so one never blocks the rest).",
             "enum": [
               "confirmed",
               "duplicate_flagged",
@@ -7144,6 +7185,58 @@
           }
         },
         "summary": "Get Order",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/orders/{order_id}/app-pay": {
+      "get": {
+        "description": "The website checkout for the app in Expo Go reads the payment's details here, by the\norder's `app_pay_token`, so a link can't point Frontrow's page at someone else's Razorpay.",
+        "operationId": "app_pay_orders__order_id__app_pay_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "title": "Order Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppPay"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope (06 §C)"
+          }
+        },
+        "summary": "App Pay",
         "tags": [
           "orders"
         ]

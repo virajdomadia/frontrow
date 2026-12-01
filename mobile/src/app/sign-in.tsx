@@ -33,7 +33,12 @@ export default function SignIn() {
 
   const sendCode = () =>
     run("code", async () => {
-      await call("/auth/code", { body: { email: email.trim(), door: "customer" } });
+      try {
+        await call("/auth/code", { body: { email: email.trim(), door: "customer" } });
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 429) setSent(true); // a code is already on its way: type it in
+        throw e;
+      }
       setSent(true);
     });
 
@@ -65,7 +70,15 @@ export default function SignIn() {
       </View>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView contentContainerStyle={[s.pad, { paddingTop: 28 }]} keyboardShouldPersistTaps="handled">
-          <Body>Book seats and keep your tickets on the phone. Cinema teams scan at the door. Sign in with your email.</Body>
+          <View style={st.demo}>
+            <Text style={st.h2} accessibilityRole="header">Try it as...</Text>
+            <Body muted>No sign-up. The customer books with test payments, the theatre owner scans demo tickets at a sandbox door, and staff look around.</Body>
+            <Button label="Demo customer" kind="quiet" onPress={() => demo("customer")} busy={busy === "customer"} />
+            <Button label="Demo theatre owner" kind="quiet" onPress={() => demo("owner")} busy={busy === "owner"} />
+            <Button label="Demo Frontrow staff" kind="quiet" onPress={() => demo("staff")} busy={busy === "staff"} />
+          </View>
+          <Text style={st.h2} accessibilityRole="header">Or sign in with your email</Text>
+          <Body>Book seats and keep your tickets on the phone. Cinema teams scan at the door.</Body>
           <Field
             label="Email"
             value={email}
@@ -80,7 +93,7 @@ export default function SignIn() {
           {sent ? (
             <>
               <Field
-                label={`6-digit code sent to ${email.trim()}`}
+                label={`6-digit code for ${email.trim()}`}
                 value={code}
                 onChangeText={setCode}
                 keyboardType="number-pad"
@@ -101,16 +114,10 @@ export default function SignIn() {
                 </Text>
               ) : null}
               <Button label="Email me a code" onPress={sendCode} busy={busy === "code"} disabled={!email.includes("@")} />
+              <Button label="I already have a code" kind="quiet" onPress={() => (setError(null), setSent(true))} disabled={!email.includes("@")} />
             </>
           )}
 
-          <View style={st.demo}>
-            <Text style={s.label}>Just looking?</Text>
-            <Body muted>The demo customer books with test payments. The demo owner scans demo tickets at a sandbox door. Demo staff look around.</Body>
-            <Button label="Demo customer" kind="quiet" onPress={() => demo("customer")} busy={busy === "customer"} />
-            <Button label="Demo theatre owner" kind="quiet" onPress={() => demo("owner")} busy={busy === "owner"} />
-            <Button label="Demo Frontrow staff" kind="quiet" onPress={() => demo("staff")} busy={busy === "staff"} />
-          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
@@ -121,5 +128,6 @@ const st = StyleSheet.create({
   band: { backgroundColor: color.oxblood, paddingHorizontal: 20, paddingBottom: 22 },
   brand: { fontFamily: font.cond, fontSize: 40, color: color.oxbloodInk, marginTop: 18, letterSpacing: -0.5 },
   tag: { fontFamily: font.condSemi, fontSize: 18, color: "#F2C9B8" },
-  demo: { marginTop: 18, paddingTop: 18, borderTopWidth: 1, borderTopColor: color.line, gap: 10 },
+  demo: { paddingBottom: 18, borderBottomWidth: 1, borderBottomColor: color.line, gap: 10 },
+  h2: { fontFamily: font.cond, fontSize: 22, color: color.ink },
 });

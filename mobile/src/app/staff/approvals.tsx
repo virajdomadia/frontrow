@@ -7,6 +7,7 @@ import { istDay } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { color, font } from "@/lib/theme";
 import { Body, Button, Field, s } from "@/lib/ui";
+import { TabTitle } from "@/lib/TabTitle";
 
 type Business = Schemas["StaffBusiness"];
 
@@ -33,7 +34,7 @@ export default function Approvals() {
   return (
     <SafeAreaView style={s.page} edges={["top"]}>
       <ScrollView contentContainerStyle={s.pad} refreshControl={<RefreshControl refreshing={loading && !!queue} onRefresh={load} />} keyboardShouldPersistTaps="handled">
-        <Text style={st.h1}>Approvals</Text>
+        <TabTitle title="Approvals" />
         {error ? (
           <Text style={s.error} accessibilityRole="alert">
             {error}
@@ -48,7 +49,8 @@ export default function Approvals() {
 }
 
 function Pending({ business: b, onDone }: { business: Business; onDone: () => void }) {
-  const { token } = useSession();
+  const { token, me } = useSession();
+  const look = !!me?.is_demo; // demo staff only look: say so before the tap, not after
   const [note, setNote] = useState("");
   const [rejecting, setRejecting] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -87,14 +89,17 @@ function Pending({ business: b, onDone }: { business: Business; onDone: () => vo
           <Button label="Cancel" kind="quiet" onPress={() => setRejecting(false)} />
         </>
       ) : (
-        <View style={{ flexDirection: "row", gap: 10 }}>
-          <View style={{ flex: 1 }}>
-            <Button label="Approve" busy={busy === "approve"} onPress={() => decide("approve")} />
+        <>
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Button label="Approve" busy={busy === "approve"} disabled={look} onPress={() => decide("approve")} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button label="Reject" kind="quiet" disabled={look} onPress={() => setRejecting(true)} />
+            </View>
           </View>
-          <View style={{ flex: 1 }}>
-            <Button label="Reject" kind="quiet" onPress={() => setRejecting(true)} />
-          </View>
-        </View>
+          {look ? <Text style={s.meta}>Demo staff can look but not approve or reject.</Text> : null}
+        </>
       )}
       {error ? (
         <Text style={s.error} accessibilityRole="alert">
@@ -106,6 +111,5 @@ function Pending({ business: b, onDone }: { business: Business; onDone: () => vo
 }
 
 const st = StyleSheet.create({
-  h1: { fontFamily: font.cond, fontSize: 30, color: color.ink },
   name: { fontFamily: font.cond, fontSize: 24, color: color.ink },
 });

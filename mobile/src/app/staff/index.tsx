@@ -1,4 +1,4 @@
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -6,13 +6,14 @@ import { ApiError, call, type Schemas } from "@/lib/api";
 import { rupees } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { Body, Button, s, Stat, Title } from "@/lib/ui";
+import { useSignOut } from "@/lib/TabTitle";
 
 type Market = Schemas["Marketplace"];
 
 /** Frontrow staff on the phone: today's marketplace, read-only. The rest stays on the website. */
 export default function Staff() {
-  const router = useRouter();
-  const { token, signOut } = useSession();
+  const { token } = useSession();
+  const signOut = useSignOut();
   const [data, setData] = useState<Market | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -64,10 +65,7 @@ export default function Staff() {
         <Button
           label="Sign out"
           kind="quiet"
-          onPress={async () => {
-            await signOut();
-            router.replace("/sign-in");
-          }}
+          onPress={() => void signOut()}
         />
       </ScrollView>
     </SafeAreaView>

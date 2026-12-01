@@ -487,6 +487,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orders/{order_id}/app-pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * App Pay
+         * @description The website checkout for the app in Expo Go reads the payment's details here, by the
+         *     order's `app_pay_token`, so a link can't point Frontrow's page at someone else's Razorpay.
+         */
+        get: operations["app_pay_orders__order_id__app_pay_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orders/{order_id}/demo-pay": {
         parameters: {
             query?: never;
@@ -1515,6 +1536,20 @@ export interface components {
         /** ApiErrorResponse */
         ApiErrorResponse: {
             error: components["schemas"]["ApiErrorBody"];
+        };
+        /**
+         * AppPay
+         * @description What `/app-pay` needs to open Razorpay for an app order, from the api, never the link.
+         */
+        AppPay: {
+            /** Amount Paise */
+            amount_paise: number;
+            /** Film */
+            film: string;
+            /** Key Id */
+            key_id: string;
+            /** Razorpay Order Id */
+            razorpay_order_id: string;
         };
         /** BlockIn */
         BlockIn: {
@@ -2558,6 +2593,11 @@ export interface components {
         };
         /** Order */
         Order: {
+            /**
+             * App Pay Token
+             * @description v4, pending Razorpay orders: for `/app-pay?order={id}&token=` (the website checkout the app opens in Expo Go), which reads `GET /orders/{id}/app-pay`.
+             */
+            app_pay_token?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -3969,7 +4009,7 @@ export interface components {
             seat?: string | null;
             /**
              * Status
-             * @description `confirmed`: the first scan of the ticket the server saw. `duplicate_flagged`: the ticket was already in. `rejected`: no such ticket for the show (refunded after the list was made).
+             * @description `confirmed`: the first scan of the ticket the server saw. `duplicate_flagged`: the ticket was already in. `rejected`: no such ticket for the show (refunded after the list was made), or a show this account can't scan (each scan is decided alone, so one never blocks the rest).
              * @enum {string}
              */
             status: "confirmed" | "duplicate_flagged" | "rejected";
@@ -5028,6 +5068,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Order"];
+                };
+            };
+            /** @description Error envelope (06 §C) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    app_pay_orders__order_id__app_pay_get: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppPay"];
                 };
             };
             /** @description Error envelope (06 §C) */

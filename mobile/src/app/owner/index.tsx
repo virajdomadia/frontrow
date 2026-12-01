@@ -4,14 +4,17 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { istTime, rupees } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { color, font, radius } from "@/lib/theme";
-import { useToday } from "@/lib/today";
+import { nextShow, useToday, useTomorrow } from "@/lib/today";
 import { Body, s, Stat } from "@/lib/ui";
+import { useSignOut } from "@/lib/TabTitle";
 
 /** Today board: today's sales and every show's fill, refreshed live; tap a show to scan its door. */
 export default function Today() {
   const router = useRouter();
-  const { me, signOut } = useSession();
+  const { me } = useSession();
+  const signOut = useSignOut();
   const { data, error, loading, load } = useToday();
+  const tomorrow = useTomorrow(!!data && !nextShow(data.shows));
   const business = me?.businesses[0];
 
   return (
@@ -26,10 +29,7 @@ export default function Today() {
           </View>
           <Pressable
             accessibilityRole="button"
-            onPress={async () => {
-              await signOut();
-              router.replace("/sign-in");
-            }}
+            onPress={() => void signOut()}
             hitSlop={12}
           >
             <Text style={st.signOut}>Sign out</Text>
@@ -51,7 +51,10 @@ export default function Today() {
             </View>
 
             <Text style={st.h2}>Shows</Text>
-            {data.shows.length === 0 ? <Body muted>No shows today. Schedule them on the website.</Body> : null}
+            {data.shows.length === 0 ? <Body muted>No shows today.</Body> : null}
+            {tomorrow?.length ? (
+              <Body muted>{`Nothing left today. Next: tomorrow at ${istTime(tomorrow[0].starts_at)}, ${tomorrow.length} ${tomorrow.length === 1 ? "show" : "shows"}. Sell or block them on the Counter.`}</Body>
+            ) : null}
             {data.shows.map((show) => {
               const over = Date.parse(show.ends_at) < Date.now();
               const cancelled = show.status === "cancelled";

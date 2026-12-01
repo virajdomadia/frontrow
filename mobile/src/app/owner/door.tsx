@@ -9,11 +9,12 @@ import { ApiError, call, type Schemas } from "@/lib/api";
 import { istTime } from "@/lib/format";
 import { Qr } from "@/lib/Qr";
 import { useSession } from "@/lib/session";
+import { TabTitle } from "@/lib/TabTitle";
 import { color, font, radius } from "@/lib/theme";
 import { nextShow, useToday } from "@/lib/today";
 import { Body, Button, Field, s, Stat } from "@/lib/ui";
 import { counts, decide, tokenHash, type LocalScan, type SignedList } from "@/scan/core";
-import { addScan, forgetScans, loadList, newScanId, saveList, savedShows, scansFor, setAdmitted, type Saved } from "@/scan/store";
+import { addScan, forgetScans, loadList, newScanId, saveList, savedShows, SCAN_LIST_KEY, scansFor, setAdmitted, type Saved } from "@/scan/store";
 import { syncNow } from "@/scan/sync";
 
 type CheckInResult = Schemas["CheckInResult"];
@@ -26,6 +27,7 @@ type ShowChoice = { id: string; starts_at: string; label: string; film: string }
 const SAME_CODE_MS = 3000; // the camera reports one QR many times a second
 const HOLD_MS = { ok: 900, warn: 1800, bad: 1800 }; // how long a result stays before the next scan
 const REFRESH_MS = 20_000;
+const CHECKIN_TIMEOUT_MS = 3000; // no answer by then: decide from the offline list, the queue at the door keeps moving
 
 /**
  * The door. Online, each scan asks the server (`POST /checkin`). Offline, or when a request
@@ -107,7 +109,13 @@ export default function Door() {
     if (net.isConnected === false) return;
     try {
       const signed = await call<SignedList>(`/owner/shows/${showId}/scan-list`, { token });
-      setListNote((await saveList(showId, signed, null)) ? null : "The scan list didn't verify, so it wasn't saved.");
+      setListNote(
+        !SCAN_LIST_KEY
+          ? "Offline scanning is off in this build: it has no scan-list key."
+          : (await saveList(showId, signed, null))
+          ? null
+          : "The scan list didn't verify, so it wasn't saved.",
+      );
       await syncNow(token);
       const f = await call<Schemas["Flagged"]>(`/owner/shows/${showId}/flagged`, { token });
       await setAdmitted(showId, f.admitted);
@@ -156,7 +164,8 @@ export default function Door() {
         };
         await addScan(scan);
         setMine((m) => [...m, scan]);
-        return { tone: "ok", banner: { tone: "ok", title: `Let in: ${d.ticket.seat}`, detail: `${d.ticket.name}, offline: pending sync` } };
+        // Amber, never the confirmed green: another phone may have let this ticket in too.
+        return { tone: "ok", banner: { tone: "warn", title: `Let in (pending): ${d.ticket.seat}`, detail: `${d.ticket.name}. Offline: confirmed when it syncs` } };
       }
       if (d.result === "used_here")
         return { tone: "bad", banner: { tone: "bad", title: `Already scanned on this phone at ${istTime(d.at)}`, detail: d.ticket.seat } };
@@ -177,7 +186,7 @@ export default function Door() {
       let out: { tone: Tone; banner: Banner } | null = null;
       if (online) {
         try {
-          const r = await call<CheckInResult>("/checkin", { token, body: { token: code, show_id: showId } });
+          const r = await call<CheckInResult>("/checkin", { token, body: { token: code, show_id: showId }, timeoutMs: CHECKIN_TIMEOUT_MS });
           setLive({ admitted: r.admitted, sold: r.sold });
           const tone: Tone = r.result === "valid" ? "ok" : r.result === "used" ? "warn" : "bad";
           if (r.result === "valid") {
@@ -247,12 +256,11 @@ export default function Door() {
   return (
     <SafeAreaView style={s.page} edges={["top"]}>
       <ScrollView contentContainerStyle={[s.pad, { paddingBottom: 32 }]} keyboardShouldPersistTaps="handled">
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <Text style={st.h1}>Door</Text>
+        <TabTitle title="Door">
           <View style={[st.pill, { backgroundColor: online ? "#DDEFE8" : "#F6E3CF" }]}>
             <Text style={[st.pillText, { color: online ? color.mintInk : color.amberInk }]}>{online ? "Online" : "Offline"}</Text>
           </View>
-        </View>
+        </TabTitle>
         {chosen ? <Text style={st.showLine}>{`${chosen.film}, ${istTime(chosen.starts_at)}`}</Text> : null}
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -363,7 +371,6 @@ export default function Door() {
 }
 
 const st = StyleSheet.create({
-  h1: { fontFamily: font.cond, fontSize: 30, color: color.ink },
   h2: { fontFamily: font.cond, fontSize: 22, color: color.ink, marginTop: 6 },
   pill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.chip },
   pillText: { fontSize: 14, fontWeight: "700" },

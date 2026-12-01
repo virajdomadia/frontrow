@@ -6,6 +6,7 @@ import { istDay, istTime, rupees } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { color, font } from "@/lib/theme";
 import { Body, Button, Field, s } from "@/lib/ui";
+import { TabTitle } from "@/lib/TabTitle";
 
 type Booking = Schemas["StaffBooking"];
 
@@ -33,7 +34,7 @@ export default function Support() {
   return (
     <SafeAreaView style={s.page} edges={["top"]}>
       <ScrollView contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
-        <Text style={st.h1}>Support</Text>
+        <TabTitle title="Support" />
         <Field label="Booking ID or customer email" value={q} onChangeText={setQ} autoCapitalize="none" autoCorrect={false} returnKeyType="search" onSubmitEditing={search} />
         <Button label="Find bookings" busy={busy} disabled={q.trim().length < 3} onPress={search} />
         {error ? (
@@ -49,7 +50,7 @@ export default function Support() {
 }
 
 function Found({ booking: b, onChange }: { booking: Booking; onChange: (b: Booking) => void }) {
-  const { token } = useSession();
+  const { token, me } = useSession();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const last = b.emails[b.emails.length - 1];
@@ -65,9 +66,10 @@ function Found({ booking: b, onChange }: { booking: Booking; onChange: (b: Booki
       <Text style={s.meta}>{last ? `Last email: ${last.kind}, ${last.status} at ${istTime(last.at)}` : "No emails yet."}</Text>
       {b.status === "paid" && b.customer ? (
         <Button
-          label="Resend the ticket email"
+          label={me?.is_demo ? "Resend the ticket email (view only)" : "Resend the ticket email"}
           kind="quiet"
           busy={busy}
+          disabled={!!me?.is_demo}
           onPress={async () => {
             setBusy(true);
             setNote(null);
@@ -88,6 +90,5 @@ function Found({ booking: b, onChange }: { booking: Booking; onChange: (b: Booki
 }
 
 const st = StyleSheet.create({
-  h1: { fontFamily: font.cond, fontSize: 30, color: color.ink },
   id: { fontFamily: font.cond, fontSize: 22, color: color.ink, letterSpacing: 1 },
 });

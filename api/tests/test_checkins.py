@@ -235,16 +235,16 @@ async def test_unknown_or_voided_tickets_are_flagged_and_strangers_refused(
             "/checkins/sync",
             json={"device": "x", "scans": [scan(tickets[0]["id"], show_id, now)]},
         )
-        assert theirs.status_code == 404  # another cinema's show
+        assert theirs.json()["results"][0]["status"] == "rejected"  # another cinema's show
+        assert theirs.json()["shows"] == []
         assert (await stranger.get(f"/owner/shows/{show_id}/scan-list")).status_code == 404
         await demo(demo_owner, "owner")  # the demo door's sandbox only (test_demo_door)
         assert (await demo_owner.get(f"/owner/shows/{show_id}/scan-list")).status_code == 404
-        assert (
-            await demo_owner.post(
-                "/checkins/sync",
-                json={"device": "x", "scans": [scan(tickets[0]["id"], show_id, now)]},
-            )
-        ).status_code == 404
+        demo_sync = await demo_owner.post(
+            "/checkins/sync",
+            json={"device": "x", "scans": [scan(tickets[0]["id"], show_id, now)]},
+        )
+        assert demo_sync.json()["results"][0]["status"] == "rejected"
     assert await admitted(db, show_id) == 1  # only tickets[3]
 
 

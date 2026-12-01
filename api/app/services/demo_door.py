@@ -14,10 +14,11 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
+from app.errors import ApiError
 from app.models import (
     Business,
     Checkin,
@@ -39,7 +40,11 @@ from app.services.schedules import IST, _Batch, ends
 from app.services.screens import create_screen
 
 NAME = "Frontrow demo door"
-SLUG = "frontrow-demo-door"
+# Found by a fixed id, never by slug: anyone could register a business whose slug matches.
+SANDBOX_ID = uuid.UUID("00000000-0000-4000-8000-00000000d00e")
+SLUG = "frontrow-demo-door~sandbox"  # `~` is outside slugify's alphabet: no registrant gets it
+RESERVED_SLUGS = ("frontrow-demo-door",)  # registration skips these (unique_business_slug)
+LOCK = 0x46524F4E54  # pg_advisory_xact_lock key: first use and rollover, one visitor at a time
 CINEMA = "Demo Door"
 GUEST = "door-guest@frontrow.demo"  # @frontrow.demo: a demo account, never emailed
 TICKETS = 8
@@ -62,12 +67,17 @@ class Door:
 
 
 async def business(db: AsyncSession) -> Business:
-    """The sandbox business (made once, then found by its slug)."""
-    found = await db.scalar(select(Business).where(Business.slug == SLUG))
+    """The sandbox business (made once, then found by its fixed id)."""
+    found = await db.get(Business, SANDBOX_ID)
     if found is not None:
         return found
+    await db.execute(text("select pg_advisory_xact_lock(:k)"), {"k": LOCK})
+    found = await db.get(Business, SANDBOX_ID, populate_existing=True)
+    if found is not None:  # another visitor made it while we waited
+        return found
     found = Business(
-        name=NAME, slug=SLUG, phone="+91 00000 00000", status=BusinessStatus.REJECTED,
+        id=SANDBOX_ID, name=NAME, slug=SLUG, phone="+91 00000 00000",
+        status=BusinessStatus.REJECTED,
         review_note="The demo door's sandbox. Never approve it.",
     )  # fmt: skip
     db.add(found)
@@ -89,14 +99,15 @@ async def business(db: AsyncSession) -> Business:
 
 async def _screen(db: AsyncSession, biz: Business) -> Screen:
     screen = await db.scalar(select(Screen).join(Cinema).where(Cinema.business_id == biz.id))
-    assert screen is not None
+    if screen is None:  # fail safe: a 503, never another business's screen
+        raise ApiError("unavailable", "The demo door isn't available right now", status=503)
     return screen
 
 
 async def _guest(db: AsyncSession) -> User:
     guest = await db.scalar(select(User).where(User.email == GUEST))
     if guest is None:
-        guest = User(email=GUEST, name="Demo guest")
+        guest = User(email=GUEST, name="Guest")
         db.add(guest)
         await db.flush()
     return guest
@@ -137,6 +148,7 @@ async def _new_show(db: AsyncSession, screen: Screen, now: datetime) -> Show:
 
 
 async def open_door(db: AsyncSession, settings: Settings, now: datetime, *, reset: bool) -> Door:
+    await db.execute(text("select pg_advisory_xact_lock(:k)"), {"k": LOCK})
     biz = await business(db)
     screen = await _screen(db, biz)
     show = await db.scalar(

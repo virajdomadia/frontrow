@@ -226,7 +226,7 @@ async def _mail_offers(
     for entry in offered:  # v4 M4: the phone first, it's quicker than email
         show, _ = await show_out(db, entry.show_id)
         await push.notify(
-            app, db, [entry.user_id], title=f"Seats came free for {show.film.title}",
+            app, [entry.user_id], title=f"Seats came free for {show.film.title}",
             body=f"{entry.seats} {'seat' if entry.seats == 1 else 'seats'} held for you. "
             "Open to claim before they go to the next person.",
             path=f"/book/{entry.show_id}",

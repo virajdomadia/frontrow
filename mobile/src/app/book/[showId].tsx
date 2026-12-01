@@ -3,8 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { clockOffset, mmss, pickTogether, remainingMs, takenNames } from "../../../../web/src/components/booking/holds.ts";
-import { fromSnapshot, indexLayout, statusOf, tierPalette, type Layout, type SeatSnapshot, type SeatState } from "../../../../web/src/components/seat-map/core.ts";
-import { SeatMap, type Look } from "@/book/SeatMap";
+import { apartIn, fromSnapshot, indexLayout, statusOf, tierPalette, type Layout, type SeatSnapshot, type SeatState } from "../../../../web/src/components/seat-map/core.ts";
+import { SeatMap, StateLegend, type Look } from "@/book/SeatMap";
 import { Waitlist } from "@/book/Waitlist";
 import { ApiError, call, type Schemas } from "@/lib/api";
 import { certNote, istDay, istTime, rupees } from "@/lib/format";
@@ -131,8 +131,9 @@ export default function Book() {
       const want = count ?? 1;
       const row = index.rows[seat.rowIndex].seats;
       const isFree = (x: string) => lookOf(x) === "free";
-      if (selected.length >= want) return void setHolds(pickTogether(row, id, want, isFree), selected); // move the group here
-      void setHolds([...selected, ...pickTogether(row, id, want - selected.length, isFree)], []);
+      const apart = apartIn(index); // never "together" across the aisle
+      if (selected.length >= want) return void setHolds(pickTogether(row, id, want, isFree, apart), selected); // move the group here
+      void setHolds([...selected, ...pickTogether(row, id, want - selected.length, isFree, apart)], []);
     },
     [index, lookOf, selected, count, nameOf, setHolds],
   );
@@ -229,6 +230,7 @@ export default function Book() {
                 {`${t.label} ${rupees(t.price_paise)}`}
               </Text>
             ))}
+            <StateLegend />
           </View>
           <View style={st.bar}>
             {note ? (
@@ -243,7 +245,7 @@ export default function Book() {
                   {picks.length ? `${rupees(total)} with fees. Held for ${mmss(left)}` : "Pinch to zoom."}
                 </Text>
               </View>
-              <Chip label={`${count} seats`} onPress={() => setCount(null)} />
+              <Chip label={`${count} ${count === 1 ? "seat" : "seats"}`} onPress={() => setCount(null)} />
             </View>
             <Button label="Continue to pay" onPress={proceed} busy={busy && !!picks.length} disabled={!picks.length} />
           </View>

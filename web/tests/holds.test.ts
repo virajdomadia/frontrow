@@ -54,3 +54,12 @@ test("how many seats: picks that many together, right first, then left", () => {
   assert.deepEqual(pickTogether(row, "A3", 2, free(["A3"])), []);
   assert.deepEqual(pickTogether(row, "B1", 2, free([])), []);
 });
+
+test("how many seats: a group never spans the aisle", () => {
+  const row = ["E9", "E10", "E11", "E12", "E13", "E14"]; // the aisle is between E11 and E12
+  const aisle = (a: string, b: string) => [a, b].sort().join() === "E11,E12";
+  const free = () => true;
+  assert.deepEqual(pickTogether(row, "E10", 3, free, aisle), ["E9", "E10", "E11"]); // left, not across
+  assert.deepEqual(pickTogether(row, "E11", 2, free, aisle), ["E10", "E11"]);
+  assert.deepEqual(pickTogether(row, "E12", 4, free, aisle), ["E12", "E13", "E14"]); // short: the rest one by one
+});

@@ -99,3 +99,14 @@ export function applySync(mine: LocalScan[], results: SyncResult[]): LocalScan[]
   const by = new Map(results.map((r) => [r.client_scan_id, r.status]));
   return mine.map((s) => (by.has(s.client_scan_id) ? { ...s, status: by.get(s.client_scan_id)! } : s));
 }
+
+/**
+ * Unsynced scans are real admissions: losing them could let a ticket in twice. A plain sign-out
+ * is refused while any remain (the message says why); only a confirmed discard goes ahead.
+ */
+export function signOutBlock(pending: number, discard: boolean): string | null {
+  if (pending === 0 || discard) return null;
+  return pending === 1
+    ? "1 scan hasn't synced yet. Connect to sync it before signing out."
+    : `${pending} scans haven't synced yet. Connect to sync them before signing out.`;
+}

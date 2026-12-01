@@ -94,6 +94,20 @@ class Order(ApiModel):
     razorpay_order_id: str | None
     key_id: str | None
     customer: Customer
+    app_pay_token: str | None = Field(
+        default=None,
+        description="v4, pending Razorpay orders: for `/app-pay?order={id}&token=` (the website "
+        "checkout the app opens in Expo Go), which reads `GET /orders/{id}/app-pay`.",
+    )
+
+
+class AppPay(ApiModel):
+    """What `/app-pay` needs to open Razorpay for an app order, from the api, never the link."""
+
+    key_id: str
+    razorpay_order_id: str
+    amount_paise: int
+    film: str
 
 
 class TicketOut(ApiModel):

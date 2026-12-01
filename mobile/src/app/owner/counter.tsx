@@ -5,14 +5,15 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { fromSnapshot, indexLayout, statusOf, tierPalette, type Layout, type SeatSnapshot, type SeatState } from "../../../../web/src/components/seat-map/core.ts";
 import { tillKey, type Till } from "@/book/logic";
-import { SeatMap, type Look } from "@/book/SeatMap";
+import { SeatMap, StateLegend, type Look } from "@/book/SeatMap";
 import { ApiError, call, type Schemas } from "@/lib/api";
 import { istTime, rupees } from "@/lib/format";
 import { Qr } from "@/lib/Qr";
 import { useSession } from "@/lib/session";
 import { color, font } from "@/lib/theme";
-import { nextShow, useToday } from "@/lib/today";
+import { nextShow, useToday, useTomorrow } from "@/lib/today";
 import { Body, Button, Chip, s } from "@/lib/ui";
+import { TabTitle } from "@/lib/TabTitle";
 
 const MAX_SALE = 10;
 const REASONS = [
@@ -40,7 +41,9 @@ export default function Counter() {
   const [busy, setBusy] = useState(false);
   const till = useRef<Till>(null);
 
-  const shows = (data?.shows ?? []).filter((x) => x.status === "scheduled" && Date.parse(x.starts_at) > Date.now());
+  const left = (data?.shows ?? []).filter((x) => x.status === "scheduled" && Date.parse(x.starts_at) > Date.now());
+  const tomorrow = useTomorrow(!!data && left.length === 0);
+  const shows = left.length ? left : tomorrow ?? [];
   const show = shows.find((x) => x.id === showId);
   useEffect(() => {
     if (!showId && data) setShowId(nextShow(shows)?.id);
@@ -156,7 +159,8 @@ export default function Counter() {
   return (
     <SafeAreaView style={s.page} edges={["top"]}>
       <View style={[s.pad, { paddingBottom: 8, gap: 10 }]}>
-        <Text style={st.h1}>Counter</Text>
+        <TabTitle title="Counter" />
+        {tomorrow?.length ? <Text style={s.meta}>Nothing left to sell today. Tomorrow's shows:</Text> : null}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           {shows.map((x) => (
             <Chip key={x.id} label={`${istTime(x.starts_at)} ${x.screen_name}`} on={x.id === showId} onPress={() => setShowId(x.id)} />
@@ -172,12 +176,17 @@ export default function Counter() {
         <Body muted>Loading today...</Body>
       ) : !show ? (
         <View style={s.pad}>
-          <Body muted>No show left to sell today.</Body>
+          <Body muted>No show left to sell today or tomorrow. Schedule shows on the website.</Body>
         </View>
       ) : index && state ? (
-        <View style={{ flex: 1, paddingHorizontal: 12 }}>
-          <SeatMap index={index} lookOf={lookOf} palette={palette} onTap={tap} version={`${state.v}:${picked.join(",")}:${state.blocked.size}`} />
-        </View>
+        <>
+          <View style={{ flex: 1, paddingHorizontal: 12 }}>
+            <SeatMap index={index} lookOf={lookOf} palette={palette} onTap={tap} version={`${state.v}:${picked.join(",")}:${state.blocked.size}`} />
+          </View>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 14, paddingHorizontal: 20, paddingTop: 6 }}>
+            <StateLegend blocked />
+          </View>
+        </>
       ) : (
         <View style={s.pad}>
           <Body muted>Loading the hall...</Body>
