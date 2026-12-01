@@ -172,10 +172,16 @@ Approvals queue, booking lookup and resend.
 |---|---|---|---|---|---|
 | M6 | **Staff: approvals + support** | Approvals queue, booking lookup and resend on the phone. Catalogue editing, requests, suspend, refunds, marketplace, payouts and moderation stay on the website. | — | 2 h | Approve a cinema from the phone. |
 
-### v4 as built (2026-11-30, cut scope confirmed by Viraj)
-Four stacked PRs, about 10 h: **M1** #41 (Expo app shell, email-code sign-in with bearer tokens, owner and staff only, a "book on the website" screen for customers, `POST /auth/demo/token`), **M5** #42 (door scanner on `POST /checkin` with haptics and a running count, Today board), **M5b** #43 (signed scan list, offline queue in SQLite, `POST /checkins/sync`, flagged list; migration **0011** `checkins`; env `SCAN_LIST_SIGNING_KEY`), **M7** (EAS config with an Android APK profile, a "Get the app" landing section hidden until `APP_EXPO_GO_URL` / `APP_APK_URL` is set, README section, post-launch review, case study draft, recording script). Dropped: M2, M3, M4, M6, and block seats + counter sale on the phone. Departures:
-- **M5b:** the list carries a hash of each QR token, not the token. Reconciliation is by server commit order, one transaction per scan, with the online door's own atomic update. A refunded ticket synced later is `rejected` (shown in the flagged list).
-- **M7:** no Expo account yet, so no build or Expo Go link exists; the landing section stays hidden until one does.
+### v4 as built (2026-11-30/12-01: the cut scope first, then the full plan, both at Viraj's request)
+Ten stacked PRs. The cut scope (≈10 h): **M1** #41 (Expo app shell, email-code sign-in with bearer tokens, `POST /auth/demo/token`), **M5** #42 (door scanner on `POST /checkin` with haptics and a running count, Today board), **M5b** #43 (signed scan list, offline queue in SQLite, `POST /checkins/sync`, flagged list; migration **0011** `checkins`; env `SCAN_LIST_SIGNING_KEY`), **M7** #44 (EAS config with an Android APK profile, a "Get the app" landing section hidden until `APP_EXPO_GO_URL` / `APP_APK_URL` is set). Then the rest of the plan:
+- **M2** customer booking in the app: home and search, film page with language/format, day and showtimes, certificate notice, seat count, the live seat map over the web's own `seat-map/core.ts` and `viewbox.ts` with pinch and pan, holds, pay, M-ticket with QR codes, review after the show, waitlist. api: demo customer token, sign-up through `POST /auth/token` with a name, and mobile sessions get their own `sid` so holds key on the token. Payment: Razorpay's native SDK (`react-native-razorpay`) in the APK or a dev build; checkout.js in the browser build; Expo Go has no Razorpay SDK, so it hands off to the website's new `/app-pay` page and comes back to the app with the payment id and signature, which the api verifies (the webhook confirms it too).
+- **M3** offline wallet: every ticket the app opens is saved in SQLite (cleared on sign-out); the Tickets tab saves each upcoming order; offline, the saved copy opens and scans; brightness up while a ticket is open; add to calendar with the website's own `googleCalendarUrl`.
+- **M4** push: the hold reminder is scheduled on the phone (`expo-notifications`, 2 minutes before the hold ends, on the server's clock). Server push through Expo's push API on events (booking confirmed, waitlist offer, a cinema to approve), no cron; migration **0012** `device_tokens`; off unless `PUSH_ENABLED`. A shared demo account's push reaches only the phone whose session caused it.
+- **M6** staff on the phone: approvals queue (approve, or reject with a reason) and support (find a booking, resend its ticket).
+- **M5, the skipped half:** the owner's Counter tab, block seats and sell at the counter on the live owner map.
+- **Demo door** (not in the plan): the demo owner was view-only, so recruiters couldn't try the scanner. `POST /demo/door` gives it a sandbox business (made on first use; `rejected`, so never public, in the money or in the approvals queue) with one show and eight demo tickets. The door's routes let the demo owner act for that sandbox only; it resets after 15 idle minutes or on Reset.
+
+Departures: the list carries a hash of each QR token, not the token (M5b); reconciliation is by server commit order with the online door's own atomic update; no Expo account yet, so no build or Expo Go link exists and the landing section stays hidden (M7); remote push needs the APK or a dev build (Expo Go on Android no longer gets it), the on-phone hold reminder works everywhere.
 
 ---
 
@@ -186,7 +192,7 @@ Four stacked PRs, about 10 h: **M1** #41 (Expo app shell, email-code sign-in wit
 | v1 Box office | 26.0 | The full loop for all three roles |
 | v2 Live hall | 13.75 | Live seats; a cinema runs its day on Frontrow |
 | v3 Full house | 10.0 | Reviews, waitlist, the money side |
-| v4 In your pocket | 20.5 | One app, three roles; honest offline door scanning |
+| v4 In your pocket | 20.5 | One app, three roles; honest offline door scanning; a demo door anyone can try |
 | **Total** | **70.25** | |
 
 ## Dropped on 2026-11-16 (carried from the old plan, not in the role flows)

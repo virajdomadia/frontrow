@@ -13,7 +13,7 @@ Concurrency-safe seat holds (Redis Lua, all-or-none) · a Postgres unique guard 
 | **v1 Box office** | Customer: BookMyShow's flow with an email code (home, movie, language/format, showtimes, how many seats, seat map + holds, Razorpay, M-ticket). Theatre owner: register, cinemas, screens, pick films, bulk shows, bookings, door scanning. Staff: film catalogue, requests, approvals | 26 left (+7 built) |
 | **v2 Live hall** | Live seats, "Try it live" on the landing page, today board with live sales, blocked seats, counter sales, cancel a show; staff support, suspend, marketplace view | 13.75 |
 | **v3 Full house** | Reviews after scan-in, waitlist, sales reports, payouts, seat heatmap, review moderation | 10 |
-| **v4 In your pocket** (cut 30 Nov) | One Expo app for theatre owners and staff: door scanner with offline scan lists and multi-phone sync (duplicates flagged, each ticket counted once), Today board, a read-only staff tab. Customers keep the website (booking in React Native, offline wallet, push and staff approvals dropped) | ≈10 |
+| **v4 In your pocket** | One Expo app, three roles. Customers: browse, book on the live seat map, pay, tickets that open with no signal, push. Theatre owners: door scanner with offline scan lists and multi-phone sync (duplicates flagged, each ticket counted once), Today board, counter sales, blocked seats. Staff: approvals and support. A demo door anyone can scan | 20.5 |
 
 ## How the hold engine works
 Two people, one seat, the same second — exactly one gets it.
@@ -46,6 +46,15 @@ sequenceDiagram
 - **Payments are idempotent.** The Checkout `verify` call, the Razorpay webhook (HMAC-checked, deduplicated by event id) and the demo payment all call the same `confirm()`; whichever lands first issues tickets, the rest are no-ops.
 - **Paid after the hold expired:** seats still free → sold anyway; someone else bought one meanwhile → the insert hits the unique constraint, the payment is refunded through Razorpay and the order shows "refunded — seat sold".
 - Proven by tests that run in CI: 20 concurrent holders → exactly one wins; all-or-none; expiry; two orders paid for one seat → one ticket + one refund; webhook signature + replay; both paid-after-expiry branches; server-side totals.
+
+## The phone app (v4)
+One Expo app (`mobile/`), and the role decides the tabs:
+- **Customers** browse and search, pick a language, day and show, see the certificate notice, choose how many seats and pick them on the live seat map, which is the website's own pure seat-map core (`web/src/components/seat-map/core.ts` and `viewbox.ts`, imported as is) drawn with React Native views, with pinch and pan. Holds, orders and payment use the same api as the website. Payment is Razorpay test mode through its native SDK in the APK, checkout.js in the browser build, or, in Expo Go (which can't load Razorpay's SDK), a hand-off to the website's `/app-pay` page that comes back to the app with the payment to verify. Without Razorpay keys the api's demo gateway takes a labelled test payment. The ticket shows one QR per seat, then the review box once you've been scanned in; a full show offers its waitlist.
+- **Tickets work with no signal.** Every ticket the app opens is saved on the phone (SQLite), and the Tickets tab saves each upcoming order in the background, so in airplane mode the ticket still opens and scans. The screen turns the brightness up while it's open, and "Add to calendar" uses the website's calendar link.
+- **Notifications.** "2 minutes left on your hold" is scheduled on the phone itself. The server pushes through Expo's push API when something happens (a booking confirmed, seats offered from a waitlist, a new cinema for staff to approve), never on a timer, and only when `PUSH_ENABLED` is set.
+- **Theatre owners** get Today, the Door (below) and the Counter: sell seats for cash (one QR per seat at once; one idempotency key per sale, so a retried tap can't sell twice) or take seats off sale.
+- **Staff** get today's marketplace, the approvals queue (approve, or reject with a reason) and support (find a booking, resend its ticket).
+- **The demo door.** The demo theatre owner can't touch real tickets, so it scans demo tickets in a sandbox: its own hidden business (never public, never in the money, never approvable) with one show and eight demo tickets, reset after 15 idle minutes. Tap **Demo theatre owner → Door**, then scan the demo QR codes with a second phone, or tap Scan; turn on airplane mode to see the offline path. Tests prove it can't scan, list, flag or sync a real ticket (`api/tests/test_demo_door.py`).
 
 ## How offline door scanning works (v4)
 Two phones at one door, no signal, one ticket shown to both. The ticket gets in once on the books, and the second scan is flagged for a person to check.
@@ -91,7 +100,7 @@ sequenceDiagram
 ```
 web/        Next.js app — customer site, owner console (/owner), staff console (/staff), seat map, typed api client, CC photos (public/img)
 api/        FastAPI backend — models + Alembic, screen templates, hold engine, orders/payments, email codes, seed (python -m app.seed)
-mobile/     Expo app (v4): sign-in, owner Today board and door scanner with offline scan lists (SQLite) and sync; staff marketplace
+mobile/     Expo app (v4): customers book, pay and keep tickets offline; owners run the door (offline scan lists + sync), Today and the counter; staff approve cinemas and do support
 docs/       lifecycle steps 3–7 (re-planned 2026-11-15/16)
 mockups/    direction-variants.html (B chosen) · screens.html + landing.html (before the re-plan) · img/ CC photos
 brand/      logo, mark, favicon
@@ -112,16 +121,18 @@ pnpm gen:api   # in web/: regenerate api/openapi.json + src/lib/api-types.ts aft
 
 # mobile — Expo SDK 58; open in Expo Go on a phone on the same wifi (api: uvicorn --host 0.0.0.0)
 cd mobile && npm install && cp .env.example .env.local   # EXPO_PUBLIC_API_URL=http://<your LAN IP>:8002
-npx expo start            # scan the QR with Expo Go; `npm test` runs the scan-logic tests
+npx expo start            # scan the QR with Expo Go; `npm test` runs the app's logic tests
 npm run gen:api           # regenerate src/lib/api-types.ts
 ```
-Sign-in is by emailed 6-digit code only — three doors: `/sign-in` (customers), `/business` (theatre owners), `/staff` (hidden; seeded staff only, `STAFF_EMAILS`). Locally, with no `SMTP_*` set, the code is printed in the api log. The home page has one-click demo buttons for all three roles: the demo customer (always has an upcoming and a past booking), the demo theatre owner (Orbit Cinemas, view only, customer details masked) and demo staff (view only, owner contacts masked; in Support they find only demo bookings, masked, and can't resend or refund). What visitors book as the demo customer is undone on a later demo sign-in.
+Sign-in is by emailed 6-digit code only — three doors: `/sign-in` (customers), `/business` (theatre owners), `/staff` (hidden; seeded staff only, `STAFF_EMAILS`). Locally, with no `SMTP_*` set, the code is printed in the api log. The home page (and the app's sign-in) has one-click demo buttons for all three roles: the demo customer (always has an upcoming and a past booking), the demo theatre owner (Orbit Cinemas, view only, customer details masked) and demo staff (view only, owner contacts masked; in Support they find only demo bookings, masked, and can't resend or refund). What visitors book as the demo customer is undone on a later demo sign-in.
 
 The catalogue is real films (Hindi and Hollywood in Indian cinemas, late Nov 2026 – Jan 2027: `api/app/seed/content.py`) at fictional cinemas; posters are original typographic art (`api/scripts/make_posters.py`), never studio artwork. It never empties: seeded cinemas have open-ended weekly schedules whose shows are created 14 days ahead the first time someone reads after the horizon moves (no cron, no reseed), and a coming-soon film gets shows from its release date and turns now-showing that day. `python -m app.seed` is idempotent and never deletes shows of current films; it retires the films listed in `RETIRED_FILMS` (keeping only shows a real visitor holds tickets for).
 
 Payments: with `RAZORPAY_KEY_ID` + `RAZORPAY_KEY_SECRET` set on the api, checkout opens Razorpay in test mode (card 4111 1111 1111 1111). The api captures each authorized payment itself before selling, rather than rely on auto-capture timing; point the Razorpay webhook at `/webhooks/razorpay` with `payment.authorized`, `payment.captured` and `payment.failed`. Without them the api runs a built-in demo gateway: checkout shows a clearly-labelled test payment that confirms through the same code path as the webhook.
 
-Tests: `cd api && TEST_DATABASE_URL=… TEST_REDIS_URL=redis://localhost:6379/15 uv run pytest` (128) · `cd web && pnpm test` (20).
+Push (v4): set `PUSH_ENABLED=true` on the api to send pushes through Expo (add `EXPO_ACCESS_TOKEN` only if the Expo project turns on enhanced push security). The app registers a phone after sign-in once it is built with an EAS project id (`npx eas-cli init`); Expo Go on Android doesn't receive remote push, so use the APK or a dev build. Without it nothing is sent and nothing else changes.
+
+Tests: `cd api && TEST_DATABASE_URL=… TEST_REDIS_URL=redis://localhost:6379/15 uv run pytest` (186) · `cd web && pnpm test` (24) · `cd mobile && npm test` (17).
 
 Ports 3000/8000 are used by another project on this machine, so the examples use 8002.
 
