@@ -7,25 +7,41 @@ import { istDay, istTime } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { color, font } from "@/lib/theme";
 import { Body, s } from "@/lib/ui";
+import { saveUpcoming, wallet, type Kept } from "@/wallet/store";
 
 type Group = Schemas["TicketGroup"];
 
-/** Your tickets (upcoming first) and the waitlists you're in. */
+/**
+ * Your tickets (upcoming first) and the waitlists you're in. Online, every upcoming order's
+ * tickets are saved on the phone; offline, the list comes from that wallet instead.
+ */
 export default function Tickets() {
   const router = useRouter();
   const { token } = useSession();
   const [mine, setMine] = useState<Schemas["MyTickets"] | null>(null);
   const [lines, setLines] = useState<Schemas["WaitlistOut"][]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [offline, setOffline] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setMine(await call<Schemas["MyTickets"]>("/my/tickets", { token }));
-      setLines(await call<Schemas["WaitlistOut"][]>("/my/waitlist", { token }));
+      const fresh = await call<Schemas["MyTickets"]>("/my/tickets", { token });
+      setMine(fresh);
+      setOffline(false);
       setError(null);
+      setLines(await call<Schemas["WaitlistOut"][]>("/my/waitlist", { token }));
+      void saveUpcoming(token, fresh.upcoming.map((g) => g.order_id));
     } catch (e) {
+      if (e instanceof ApiError && e.status === 0) {
+        const w = await wallet().catch(() => null);
+        const group = (b: Kept): Group => ({
+          order_id: b.order.id, show: b.order.show, seats: b.order.seats.map((x) => x.label),
+          tier_labels: [], total_paise: b.order.total_paise, paid_at: b.order.paid_at, checked_in: 0,
+        });
+        if (w) return (setMine({ upcoming: w.upcoming.map(group), past: w.recent.map(group) }), setOffline(true), setError(null));
+      }
       setError(e instanceof ApiError ? e.message : "Couldn't load your tickets.");
     } finally {
       setLoading(false);
@@ -39,6 +55,7 @@ export default function Tickets() {
     <SafeAreaView style={s.page} edges={["top"]}>
       <ScrollView contentContainerStyle={s.pad} refreshControl={<RefreshControl refreshing={loading && !!mine} onRefresh={load} />}>
         <Text style={st.h1}>Tickets</Text>
+        {offline ? <Text style={st.offline}>No signal. These are the tickets saved on this phone; they open and scan as normal.</Text> : null}
         {error ? (
           <Text style={s.error} accessibilityRole="alert">
             {error}
@@ -95,4 +112,5 @@ const st = StyleSheet.create({
   h1: { fontFamily: font.cond, fontSize: 30, color: color.ink },
   time: { fontFamily: font.cond, fontSize: 26, color: color.oxblood, width: 64 },
   film: { fontSize: 17, fontWeight: "600", color: color.ink },
+  offline: { fontSize: 14, fontWeight: "600", color: color.amberInk, backgroundColor: "#F6E3CF", padding: 10, borderRadius: 6 },
 });

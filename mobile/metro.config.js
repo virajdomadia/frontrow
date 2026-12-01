@@ -3,8 +3,8 @@ const path = require("node:path");
 const { getDefaultConfig } = require("expo/metro-config");
 
 const config = getDefaultConfig(__dirname);
-// The seat map and hold logic are the website's own pure files (web/src/components), shared as is.
-config.watchFolders = [path.resolve(__dirname, "../web/src/components")];
+// The seat map, hold and calendar logic are the website's own pure files, shared as is.
+config.watchFolders = ["../web/src/components", "../web/src/lib"].map((p) => path.resolve(__dirname, p));
 config.resolver.assetExts.push("wasm");
 config.server.enhanceMiddleware = (middleware) => (req, res, next) => {
   res.setHeader("Cross-Origin-Embedder-Policy", "credentialless");
