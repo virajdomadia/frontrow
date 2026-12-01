@@ -8,8 +8,11 @@ import { openList, type LocalScan, type ScanList, type ScanStatus, type SignedLi
  */
 
 // The scan-list signing key's public half, pinned in the app (`uv run python -m
-// app.services.scanlist` prints it). The default is the api's development key.
-export const SCAN_LIST_KEY = process.env.EXPO_PUBLIC_SCAN_LIST_KEY || "Aq9YR45XX3fGV5FH436XIfXtkYEYOtIXzG8BAIsBlLo=";
+// app.services.scanlist` prints it). Only a development build falls back to the api's
+// development key: a release build without the key has offline scanning off, and says so.
+const DEV_KEY = "Aq9YR45XX3fGV5FH436XIfXtkYEYOtIXzG8BAIsBlLo=";
+export const SCAN_LIST_KEY: string | null = process.env.EXPO_PUBLIC_SCAN_LIST_KEY || (__DEV__ ? DEV_KEY : null);
+const open = (signed: SignedList) => (SCAN_LIST_KEY ? openList(signed, SCAN_LIST_KEY) : null);
 
 let opened: Promise<SQLite.SQLiteDatabase> | null = null;
 
@@ -45,7 +48,7 @@ export async function deviceId(): Promise<string> {
 export const newScanId = () => Crypto.randomUUID();
 
 export async function saveList(showId: string, signed: SignedList, admitted: number | null): Promise<ScanList | null> {
-  const list = openList(signed, SCAN_LIST_KEY);
+  const list = open(signed);
   if (!list || list.show.id !== showId) return null; // never keep a list that doesn't verify
   await (await db()).runAsync(
     "INSERT OR REPLACE INTO lists (show_id, payload, signature, key_id, fetched_at, admitted) VALUES (?, ?, ?, ?, ?, ?)",
@@ -61,7 +64,7 @@ export async function loadList(showId: string): Promise<Saved | null> {
     "SELECT * FROM lists WHERE show_id = ?",
     showId,
   );
-  const list = row && openList(row, SCAN_LIST_KEY);
+  const list = row && open(row);
   return list ? { list, fetchedAt: row.fetched_at, admitted: row.admitted } : null;
 }
 
@@ -96,7 +99,7 @@ export async function applyResults(results: SyncResult[]): Promise<void> {
 export async function savedShows(): Promise<ScanList["show"][]> {
   const rows = await (await db()).getAllAsync<SignedList>("SELECT payload, signature, key_id FROM lists");
   return rows
-    .map((r) => openList(r, SCAN_LIST_KEY)?.show)
+    .map((r) => open(r)?.show)
     .filter((s): s is ScanList["show"] => !!s)
     .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
 }
@@ -104,4 +107,9 @@ export async function savedShows(): Promise<ScanList["show"][]> {
 /** The demo door was reset: this phone forgets its scans of that show too. */
 export async function forgetScans(showId: string): Promise<void> {
   await (await db()).runAsync("DELETE FROM scans WHERE show_id = ?", showId);
+}
+
+/** Sign-out: the next person on this phone doesn't get the last one's lists, scans or customers. */
+export async function clearDoor(): Promise<void> {
+  await (await db()).execAsync("DELETE FROM lists; DELETE FROM scans;");
 }

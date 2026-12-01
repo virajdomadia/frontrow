@@ -12,6 +12,7 @@ export const color = {
   ink2: "#5A3A50",
   ink3: "#6E5468",
   red: "#C92D3A",
+  redInk: "#B02430", // red text on the sand page (AA at 14px)
   amber: "#C9711F",
   mint: "#3FA88A",
   mintInk: "#1F6B55", // mint text on paper (AA)

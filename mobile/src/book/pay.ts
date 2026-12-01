@@ -57,12 +57,7 @@ export function payWeb(order: Order): Promise<Paid> {
  */
 export function browserCheckout(order: Order): Promise<unknown> {
   const back = Linking.createURL(`pay/${order.id}`);
-  const q = new URLSearchParams({
-    key: order.key_id ?? "",
-    order: order.razorpay_order_id ?? "",
-    amount: String(order.total_paise),
-    film: order.show.film.title,
-    back,
-  });
+  // Only the order and a signed token: the page reads the key and amount from the api.
+  const q = new URLSearchParams({ order: order.id, token: order.app_pay_token ?? "", back });
   return Linking.openURL(`${WEB_URL}/app-pay?${q}`);
 }

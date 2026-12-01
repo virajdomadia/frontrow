@@ -107,7 +107,7 @@ export const s = StyleSheet.create({
     fontSize: 17,
     color: color.ink,
   },
-  error: { color: color.red, fontSize: 14 },
+  error: { color: color.redInk, fontSize: 14 },
   btn: { minHeight: 50, borderRadius: radius.btn, alignItems: "center", justifyContent: "center", paddingHorizontal: 18 },
   primary: { backgroundColor: color.red },
   quiet: { backgroundColor: "transparent", borderWidth: 1, borderColor: "rgba(42,11,30,0.22)" },

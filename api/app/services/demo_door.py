@@ -107,7 +107,7 @@ async def _screen(db: AsyncSession, biz: Business) -> Screen:
 async def _guest(db: AsyncSession) -> User:
     guest = await db.scalar(select(User).where(User.email == GUEST))
     if guest is None:
-        guest = User(email=GUEST, name="Demo guest")
+        guest = User(email=GUEST, name="Guest")
         db.add(guest)
         await db.flush()
     return guest

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CertBadge, certNote, FillBadge } from "@/components/movies/badges";
-import { changedSeats, indexLayout, statusOf, tierPalette } from "@/components/seat-map/core";
+import { apartIn, changedSeats, indexLayout, statusOf, tierPalette } from "@/components/seat-map/core";
 import { SeatMap, type SeatLook } from "@/components/seat-map/SeatMap";
 import { useCountdown } from "@/components/seat-map/useCountdown";
 import { useSeatState } from "@/components/seat-map/useSeatState";
@@ -201,12 +201,12 @@ export function BookingView({ show, layout, snapshot: initial }: { show: ShowDet
       const current = selectedRef.current;
       if (current.length >= want) {
         // A full selection and a tap elsewhere: move the whole group there (BookMyShow's way).
-        const group = pickTogether(index.rows[seat.rowIndex].seats, id, want, (s) => lookOf(s) === "free");
+        const group = pickTogether(index.rows[seat.rowIndex].seats, id, want, (s) => lookOf(s) === "free", apartIn(index));
         if (current.length) release(current);
         return hold(group);
       }
       if (current.length >= MAX_SEATS) return say(`Up to ${MAX_SEATS} seats per booking`);
-      hold(pickTogether(index.rows[seat.rowIndex].seats, id, want - current.length, (s) => lookOf(s) === "free"));
+      hold(pickTogether(index.rows[seat.rowIndex].seats, id, want - current.length, (s) => lookOf(s) === "free", apartIn(index)));
     },
     [count, hold, index, lookOf, nameOf, offered, proceeding, release, say],
   );

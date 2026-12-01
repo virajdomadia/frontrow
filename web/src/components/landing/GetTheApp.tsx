@@ -13,11 +13,11 @@ export async function GetTheApp() {
       <div className="grid items-center gap-8 rounded-card border border-border bg-paper px-6 py-10 sm:px-10 md:grid-cols-[1fr_auto]">
         <div>
           <h2 id="app" className="font-cond text-[clamp(32px,4vw,52px)] font-extrabold uppercase">
-            The door, on a phone
+            Frontrow on your phone
           </h2>
           <p className="mt-2 max-w-[56ch] text-muted-foreground">
-            Cinema staff scan tickets with the Frontrow app, even when the lobby has no signal. Two phones can let people in
-            offline; when they sync, the server counts each ticket once and flags any ticket used twice.
+            Customers book and keep their tickets on the phone, and they open with no signal. Cinema staff scan at the door, even
+            offline: when two phones sync, the server counts each ticket once and flags any ticket used twice.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             {links.expoGo ? (
@@ -31,7 +31,10 @@ export async function GetTheApp() {
               </a>
             ) : null}
           </div>
-          <p className="mt-4 text-sm text-muted-foreground">Sign in with the demo theatre owner to look around.</p>
+          <p className="mt-4 text-sm text-muted-foreground">
+            Try it with the demo customer, theatre owner or staff buttons.
+            {links.expoGo ? " Opening it needs the free Expo Go app on your phone first." : ""}
+          </p>
         </div>
         <figure className="mx-auto w-[180px] md:mx-0">
           <div

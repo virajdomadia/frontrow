@@ -1,12 +1,14 @@
 import { Redirect, Tabs } from "expo-router";
+import { roleOf } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { color, font } from "@/lib/theme";
 
 /** Theatre owner tabs: today, the door, the counter (sell and block seats). Setup, scheduling,
  * reports and payouts stay on the website. */
 export default function OwnerTabs() {
-  const { token } = useSession();
+  const { token, me } = useSession();
   if (!token) return <Redirect href="/sign-in" />;
+  if (me && roleOf(me) !== "owner") return <Redirect href="/" />; // a link for another role: your own tabs
   return (
     <Tabs
       screenOptions={{

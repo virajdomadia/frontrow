@@ -8,6 +8,7 @@ import { useSession } from "@/lib/session";
 import { color, font } from "@/lib/theme";
 import { Body, s } from "@/lib/ui";
 import { saveUpcoming, wallet, type Kept } from "@/wallet/store";
+import { TabTitle } from "@/lib/TabTitle";
 
 type Group = Schemas["TicketGroup"];
 
@@ -40,7 +41,8 @@ export default function Tickets() {
           order_id: b.order.id, show: b.order.show, seats: b.order.seats.map((x) => x.label),
           tier_labels: [], total_paise: b.order.total_paise, paid_at: b.order.paid_at, checked_in: 0,
         });
-        if (w) return (setMine({ upcoming: w.upcoming.map(group), past: w.recent.map(group) }), setOffline(true), setError(null));
+        // Waitlist offers are live and need the network to claim: not shown from a stale copy.
+        if (w) return (setMine({ upcoming: w.upcoming.map(group), past: w.recent.map(group) }), setLines([]), setOffline(true), setError(null));
       }
       setError(e instanceof ApiError ? e.message : "Couldn't load your tickets.");
     } finally {
@@ -54,7 +56,7 @@ export default function Tickets() {
   return (
     <SafeAreaView style={s.page} edges={["top"]}>
       <ScrollView contentContainerStyle={s.pad} refreshControl={<RefreshControl refreshing={loading && !!mine} onRefresh={load} />}>
-        <Text style={st.h1}>Tickets</Text>
+        <TabTitle title="Tickets" />
         {offline ? <Text style={st.offline}>No signal. These are the tickets saved on this phone; they open and scan as normal.</Text> : null}
         {error ? (
           <Text style={s.error} accessibilityRole="alert">
@@ -109,7 +111,6 @@ function Row({ group, onPress, past }: { group: Group; onPress: () => void; past
 }
 
 const st = StyleSheet.create({
-  h1: { fontFamily: font.cond, fontSize: 30, color: color.ink },
   time: { fontFamily: font.cond, fontSize: 26, color: color.oxblood, width: 64 },
   film: { fontSize: 17, fontWeight: "600", color: color.ink },
   offline: { fontSize: 14, fontWeight: "600", color: color.amberInk, backgroundColor: "#F6E3CF", padding: 10, borderRadius: 6 },

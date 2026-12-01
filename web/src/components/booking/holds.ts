@@ -52,14 +52,21 @@ export function takenNames(ids: string[], name: (id: string) => string): string 
 /**
  * "How many seats?" picking (R5): tapping a seat takes `count` seats together in that row —
  * the tapped seat, then free seats to its right, then to its left — stopping at anything that
- * isn't free. Returns fewer than `count` when the run is shorter; the rest are tapped one by one.
+ * isn't free, or at the aisle (`apart`: two neighbours in the list that aren't side by side).
+ * Returns fewer than `count` when the run is shorter; the rest are tapped one by one.
  * `row` is the row's seat ids in seat-number order.
  */
-export function pickTogether(row: readonly string[], start: string, count: number, isFree: (id: string) => boolean): string[] {
+export function pickTogether(
+  row: readonly string[],
+  start: string,
+  count: number,
+  isFree: (id: string) => boolean,
+  apart: (a: string, b: string) => boolean = () => false,
+): string[] {
   const at = row.indexOf(start);
   if (at < 0 || count < 1 || !isFree(start)) return [];
   const out = [start];
-  for (let i = at + 1; i < row.length && out.length < count && isFree(row[i]); i++) out.push(row[i]);
-  for (let i = at - 1; i >= 0 && out.length < count && isFree(row[i]); i--) out.unshift(row[i]);
+  for (let i = at + 1; i < row.length && out.length < count && isFree(row[i]) && !apart(row[i - 1], row[i]); i++) out.push(row[i]);
+  for (let i = at - 1; i >= 0 && out.length < count && isFree(row[i]) && !apart(row[i], row[i + 1]); i--) out.unshift(row[i]);
   return out;
 }

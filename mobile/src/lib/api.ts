@@ -24,14 +24,15 @@ export class ApiError extends Error {
   }
 }
 
-/** JSON call with the bearer token; throws `ApiError` (status 0 = no network). */
+/** JSON call with the bearer token; throws `ApiError` (status 0 = no network, or no answer within `timeoutMs`). */
 export async function call<T>(
   path: string,
-  init: { method?: string; body?: unknown; token?: string | null } = {},
+  init: { method?: string; body?: unknown; token?: string | null; timeoutMs?: number } = {},
 ): Promise<T> {
   let res: Response;
   try {
     res = await fetch(API_URL + path, {
+      signal: init.timeoutMs ? AbortSignal.timeout(init.timeoutMs) : undefined,
       method: init.method ?? (init.body === undefined ? "GET" : "POST"),
       headers: {
         accept: "application/json",

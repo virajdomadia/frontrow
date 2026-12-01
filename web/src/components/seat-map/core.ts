@@ -181,6 +181,15 @@ export function layoutBox(layout: Layout): Box {
 
 // --- hit-testing ----------------------------------------------------------------------------------
 
+/** Two seats with a gap between them (an aisle): `pickTogether` never spans one. */
+export const apartIn =
+  (index: SeatIndex) =>
+  (a: string, b: string): boolean => {
+    const p = index.byId.get(a);
+    const q = index.byId.get(b);
+    return !!p && !!q && Math.hypot(p.x - q.x, p.y - q.y) > PITCH * 1.5;
+  };
+
 /**
  * The seat nearest to a layout point, if one is within `radius` of its centre. The default
  * (half a pitch) splits the gap between neighbours, so a slightly-off tap still lands.

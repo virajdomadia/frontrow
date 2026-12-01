@@ -1,5 +1,5 @@
 import { useFocusEffect } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, call, type Schemas } from "./api";
 import { useSession } from "./session";
 
@@ -43,4 +43,24 @@ export function useToday() {
 export function nextShow(shows: OwnerShow[], now = new Date()): OwnerShow | undefined {
   const live = shows.filter((s) => s.status === "scheduled" && Date.parse(s.ends_at) > now.getTime());
   return live.sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at))[0];
+}
+
+/** Tomorrow's date in IST (the api's days are IST days), as `YYYY-MM-DD`. */
+export const istTomorrow = (now = Date.now()) => new Date(now + (5.5 + 24) * 3600_000).toISOString().slice(0, 10);
+
+/**
+ * Tomorrow's shows, fetched only when `want` (nothing left to sell or scan today): an owner in the
+ * evening, or a recruiter in another time zone, still sees the next shows instead of empty tabs.
+ */
+export function useTomorrow(want: boolean): OwnerShow[] | null {
+  const { token } = useSession();
+  const [shows, setShows] = useState<OwnerShow[] | null>(null);
+  useEffect(() => {
+    if (!want) return;
+    call<Schemas["OwnerShows"]>(`/owner/shows?date=${istTomorrow()}`, { token }).then(
+      (d) => setShows(d.shows.filter((x) => x.status === "scheduled").sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at))),
+      () => setShows(null),
+    );
+  }, [want, token]);
+  return want ? shows : null;
 }
