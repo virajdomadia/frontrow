@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCountdown } from "@/components/seat-map/useCountdown";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { pollWanted } from "@/lib/activity";
 import { ApiRequestError } from "@/lib/api-error";
 import { messageOf, send } from "@/lib/client";
 import { dayParts, rupees, showTime } from "@/lib/format";
@@ -84,6 +85,7 @@ export function Checkout({ initial }: { initial: Order }) {
     if (phase !== "confirming") return;
     confirmingSince.current ??= Date.now();
     const t = window.setInterval(async () => {
+      if (!pollWanted()) return;
       const next = await reload();
       if (next?.status === "paid") done(next);
       else if (next && next.status !== "pending") setPhase("idle");

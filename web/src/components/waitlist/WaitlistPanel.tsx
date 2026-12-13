@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { pollWanted } from "@/lib/activity";
 import { ApiRequestError } from "@/lib/api-error";
 import { messageOf, send } from "@/lib/client";
 import type { Cert, Claimed, ShowWaitlist } from "@/lib/types";
@@ -48,7 +49,7 @@ export function WaitlistPanel({
 
   useEffect(() => {
     void load();
-    const t = window.setInterval(() => document.visibilityState === "visible" && void load(), POLL_MS);
+    const t = window.setInterval(() => pollWanted() && void load(), POLL_MS);
     return () => window.clearInterval(t);
   }, [load]);
 
