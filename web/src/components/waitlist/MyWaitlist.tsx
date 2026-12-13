@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { pollWanted } from "@/lib/activity";
 import { messageOf, send } from "@/lib/client";
 import { when } from "@/lib/format";
 import type { WaitlistPlace } from "@/lib/types";
@@ -29,7 +30,7 @@ export function MyWaitlist({ initial }: { initial: WaitlistPlace[] }) {
   }, []);
 
   useEffect(() => {
-    const t = window.setInterval(() => document.visibilityState === "visible" && void load(), POLL_MS);
+    const t = window.setInterval(() => pollWanted() && void load(), POLL_MS);
     return () => window.clearInterval(t);
   }, [load]);
 

@@ -137,4 +137,4 @@ Tests: `cd api && TEST_DATABASE_URL=… TEST_REDIS_URL=redis://localhost:6379/15
 Ports 3000/8000 are used by another project on this machine, so the examples use 8002.
 
 ### Deploy
-GitHub Actions only: `.github/workflows/vercel.yml` builds both apps on GitHub's runner after CI passes on `main` and uploads the output to Vercel. Vercel's Git deployments are off (`git.deploymentEnabled: false` in `api/vercel.json` and `web/vercel.json`), so pushing never starts a Vercel build.
+GitHub Actions only: `.github/workflows/vercel.yml` builds both apps on GitHub's runner after CI passes on `main` and uploads the output to Vercel. Vercel's Git deployments are off (`git.deploymentEnabled: false` in `api/vercel.json` and `web/vercel.json`), so pushing never starts a Vercel build. Between `vercel build` and the upload, `scripts/vercel_pyc.py` adds compiled bytecode to the api's function (Vercel ships none, and its disk is read-only, so every cold start would recompile every module).

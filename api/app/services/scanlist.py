@@ -22,9 +22,8 @@ import logging
 import os
 import uuid
 from datetime import datetime, timedelta
+from typing import TYPE_CHECKING
 
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -45,6 +44,9 @@ from app.services import tickets as tokens
 from app.services.orders import seat_label
 from app.services.owner import own_show
 
+if TYPE_CHECKING:
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
 log = logging.getLogger(__name__)
 
 EARLIEST = timedelta(hours=6)  # the doors never open sooner than this before the show
@@ -54,6 +56,9 @@ _warned = False
 
 
 def _private(settings: Settings) -> Ed25519PrivateKey:
+    # Imported here: cryptography is ~0.8 s of a cold start, and only the scan-list routes sign.
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
     global _warned
     if settings.scan_list_signing_key is not None:
         return Ed25519PrivateKey.from_private_bytes(
@@ -72,6 +77,8 @@ def _private(settings: Settings) -> Ed25519PrivateKey:
 
 
 def _public_raw(settings: Settings) -> bytes:
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+
     return _private(settings).public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
 
 

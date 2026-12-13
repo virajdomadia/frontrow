@@ -20,6 +20,12 @@ async def test_every_response_is_nosniff(client: AsyncClient) -> None:
         assert res.headers["x-content-type-options"] == "nosniff", path
 
 
+async def test_every_response_is_noindex(client: AsyncClient) -> None:
+    for path in ("/health", "/nope", "/openapi.json", "/docs"):
+        res = await client.get(path)
+        assert res.headers["x-robots-tag"] == "noindex, nofollow", path
+
+
 async def test_docs_pin_swagger_ui(client: AsyncClient) -> None:
     res = await client.get("/docs")
     assert res.status_code == 200

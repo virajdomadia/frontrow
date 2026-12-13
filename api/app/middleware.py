@@ -5,7 +5,8 @@
   submit empty selects validate as "not provided" rather than as bad input.
 - NoSniffMiddleware: `X-Content-Type-Options: nosniff` on every response, so nothing the api
   sends is ever content-sniffed into something executable. (500s render outside the middleware
-  stack; `errors.envelope` sets it on those itself.)
+  stack; `errors.envelope` sets it on those itself.) It also sends `X-Robots-Tag: noindex,
+  nofollow`: nothing here is for search, and `public/robots.txt` asks every crawler to stay out.
 """
 
 import re
@@ -17,6 +18,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 REQUEST_ID_HEADER = b"x-request-id"
 REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 NOSNIFF = (b"x-content-type-options", b"nosniff")
+NOINDEX = (b"x-robots-tag", b"noindex, nofollow")
 
 
 class RequestIdMiddleware:
@@ -71,6 +73,8 @@ class NoSniffMiddleware:
                 headers = list(message.get("headers", []))
                 if not any(k.lower() == NOSNIFF[0] for k, _ in headers):
                     headers.append(NOSNIFF)
+                if not any(k.lower() == NOINDEX[0] for k, _ in headers):
+                    headers.append(NOINDEX)
                 message["headers"] = headers
             await send(message)
 

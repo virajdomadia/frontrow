@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dateTime, istInputs } from "@/components/owner/format";
 import { FillBar, PageHead, Stat } from "@/components/owner/ui";
+import { pollWanted } from "@/lib/activity";
 import { send } from "@/lib/client";
 import { rupees, showTime } from "@/lib/format";
 import type { OwnerShow, OwnerToday } from "@/lib/types";
@@ -32,7 +33,7 @@ export function TodayBoard({ initial, demo, paused = "" }: { initial: OwnerToday
 
   useEffect(() => {
     const t = window.setInterval(() => {
-      if (document.visibilityState === "visible") void refresh();
+      if (pollWanted()) void refresh();
     }, REFRESH_MS);
     return () => window.clearInterval(t);
   }, [refresh]);

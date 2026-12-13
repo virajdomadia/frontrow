@@ -18,8 +18,9 @@ env:
   SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
   VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
   NEXT_TELEMETRY_DISABLED: '1'
-  # retries any failure, incl. a brief 404 while the domain switches to the new deployment
-  SMOKE: curl --fail --silent --show-error --max-time 30 --retry 6 --retry-delay 5 --retry-all-errors -o /dev/null
+  # retries any failure, incl. a brief 404 while the domain switches to the new deployment.
+  # The user agent is the firewall's one bypass for non-browser clients (deploy smoke tests only).
+  SMOKE: curl -A virajdomadia-deploy-smoke --fail --silent --show-error --max-time 30 --retry 6 --retry-delay 5 --retry-all-errors -o /dev/null
 
 jobs:
   api:
@@ -39,6 +40,11 @@ jobs:
       - run: npm install --global vercel@52.2.1
       - run: vercel pull --yes --environment=production --token="${{ secrets.VERCEL_TOKEN }}"
       - run: vercel build --prod --token="${{ secrets.VERCEL_TOKEN }}"
+      # Vercel bundles no .pyc and the function's disk is read-only, so every cold start would
+      # recompile every module (about two thirds of its Active CPU). Runs on setup-python's 3.12
+      # above, which must match the function runtime (the script fails loudly otherwise).
+      - name: Ship compiled bytecode (cold starts skip recompiling)
+        run: python scripts/vercel_pyc.py
       - run: vercel deploy --prebuilt --archive=tgz --prod --token="${{ secrets.VERCEL_TOKEN }}"
       - name: Smoke test (api + database)
         run: $SMOKE https://frontrow-api.virajdomadia.com/films

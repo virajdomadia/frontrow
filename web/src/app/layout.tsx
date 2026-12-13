@@ -13,6 +13,9 @@ export const metadata: Metadata = {
   title: { default: "Frontrow: pick your seat, live", template: "%s · Frontrow" },
   description: "Movie tickets for Bengaluru with a live seat map: a seat is held for you for ten minutes the moment you tap it.",
   icons: { icon: "/favicon.svg" },
+  // 2026-12-13: kept out of search on purpose (see app/robots.ts). A page's own `robots`
+  // replaces this one, and every page that sets one also says `index: false`.
+  robots: { index: false, follow: false },
 };
 
 export const viewport: Viewport = { themeColor: "#7E1A22" };
