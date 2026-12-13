@@ -64,7 +64,11 @@ const nextConfig: NextConfig = {
   async headers() {
     // Everything except `/api/*`, which the rewrite hands to the api — the api answers with its
     // own headers, and two CSPs on one response are enforced as their intersection.
-    return [{ source: "/((?!api/).*)", headers: securityHeaders }];
+    // `X-Robots-Tag` (2026-12-13): kept out of search on purpose, images and files included — see
+    // app/robots.ts. The api sends its own.
+    return [
+      { source: "/((?!api/).*)", headers: [...securityHeaders, { key: "X-Robots-Tag", value: "noindex, nofollow" }] },
+    ];
   },
   async redirects() {
     // Swagger UI through the rewrite would fetch `/openapi.json` from *this* origin (a 404) and
