@@ -15,13 +15,15 @@ import hashlib
 import hmac
 import logging
 import secrets
-from typing import Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
-import httpx
 from fastapi import FastAPI
 
 from app.config import Settings
 from app.errors import ApiError
+
+if TYPE_CHECKING:
+    import httpx
 
 log = logging.getLogger(__name__)
 
@@ -50,6 +52,8 @@ def hmac_hex(secret: str, message: bytes) -> str:
 def why(e: Exception) -> str:
     """Razorpay's own `code: description` when it answered (its error body holds no keys, card
     data or contact details), else the transport error."""
+    import httpx
+
     if isinstance(e, httpx.HTTPStatusError):
         try:
             err = e.response.json()["error"]
@@ -70,6 +74,10 @@ class RazorpayGateway:
         self._transport = transport
 
     def _client(self) -> httpx.AsyncClient:
+        # Imported here, as in each method below: httpx (and the CLI extras it pulls in) is a
+        # noticeable share of a cold start, and only payment routes talk to Razorpay.
+        import httpx
+
         assert self.key_id is not None
         return httpx.AsyncClient(
             base_url=RAZORPAY_API,
@@ -79,6 +87,8 @@ class RazorpayGateway:
         )
 
     async def create_order(self, amount_paise: int, receipt: str) -> str:
+        import httpx
+
         try:
             async with self._client() as client:
                 res = await client.post(
@@ -105,6 +115,8 @@ class RazorpayGateway:
         ("already been captured"), so on a refusal the payment itself decides: `captured`
         (auto-capture or a concurrent confirm got there first) or `refunded` (captured, then
         refunded meanwhile) is success."""
+        import httpx
+
         try:
             async with self._client() as client:
                 res = await client.post(
@@ -128,6 +140,8 @@ class RazorpayGateway:
     async def refund(self, payment_id: str, amount_paise: int) -> str | None:
         """Refund `amount_paise`, or adopt the refund Razorpay already has for this payment: a
         retry after a lost answer must not refund twice (L5)."""
+        import httpx
+
         try:
             async with self._client() as client:
                 seen = await client.get(f"/payments/{payment_id}/refunds", params={"count": 100})
@@ -149,6 +163,8 @@ class RazorpayGateway:
 
     async def payment(self, payment_id: str) -> dict[str, Any]:
         """The payment as Razorpay has it (status, amount, currency, order_id)."""
+        import httpx
+
         try:
             async with self._client() as client:
                 res = await client.get(f"/payments/{payment_id}")

@@ -11,7 +11,6 @@ whose app session (`sid`) caused the event, and staff alerts skip them.
 import logging
 import uuid
 
-import httpx
 from fastapi import FastAPI
 from sqlalchemy import delete, exists, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -93,6 +92,8 @@ async def notify(
             if settings.expo_access_token:
                 headers["authorization"] = f"Bearer {settings.expo_access_token.get_secret_value()}"
             transport = getattr(app.state, "push_transport", None)  # tests: an in-process Expo
+            import httpx  # lazily: most cold starts send no push
+
             async with httpx.AsyncClient(transport=transport, timeout=5) as client:
                 res = await client.post(EXPO_PUSH, json=messages, headers=headers)
             res.raise_for_status()
