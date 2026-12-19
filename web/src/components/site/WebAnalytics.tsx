@@ -1,18 +1,26 @@
 "use client";
 
-import { Analytics, type BeforeSendEvent } from "@vercel/analytics/next";
+import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import { useParams, usePathname } from "next/navigation";
 import { cleanUrl } from "@/lib/analytics-url";
 
-const beforeSend = (event: BeforeSendEvent) => ({ ...event, url: cleanUrl(event.url) });
+const beforeSend = <T extends { url: string }>(event: T): T => ({ ...event, url: cleanUrl(event.url) });
 
 /**
- * Vercel Web Analytics, page views only. `beforeSend` cleans the address, but the library also
- * sends a `route` that skips it: the path with its params named (`/tickets/[orderId]`). An address
- * with no params (a 404 such as `/tickets/<id>/typo`) would go out raw, so it gets a clean one.
+ * Vercel Web Analytics (page views) and Speed Insights (full page loads only, to stay inside the
+ * free allowance). `beforeSend` cleans the address, but both also send a `route` that skips it:
+ * the path with its params named (`/tickets/[orderId]`). An address with no params (a 404 such as
+ * `/tickets/<id>/typo`) would go out raw, so it gets a clean one.
  */
 export function WebAnalytics() {
   const path = usePathname();
   const hasParams = Object.keys(useParams() ?? {}).length > 0;
-  return <Analytics beforeSend={beforeSend} {...(hasParams ? {} : { route: cleanUrl(path) })} />;
+  const route = hasParams ? {} : { route: cleanUrl(path) };
+  return (
+    <>
+      <Analytics beforeSend={beforeSend} {...route} />
+      <SpeedInsights beforeSend={beforeSend} softNavs={false} {...route} />
+    </>
+  );
 }

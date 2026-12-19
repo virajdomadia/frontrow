@@ -32,7 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           Skip to content
         </a>
         {children}
-        {/* Not in dev: no test visits, and the CSP blocks the remote debug script. */}
+        {/* Not in dev: no test visits, and the CSP blocks the remote debug scripts. */}
         {process.env.NODE_ENV === "production" && <WebAnalytics />}
       </body>
     </html>
