@@ -185,7 +185,9 @@ async def test_no_sales_before_release_then_bookings_open_on_release_day(
 ) -> None:
     """Nobody can book a coming-soon film, so the seed sells none of it; on release day its
     shows fill like the rest. Seeded bookings each have their own time, none in the future."""
-    now = datetime.now(UTC)
+    # A fixed day, two days before Avengers: Doomsday opens: on the real date there is no
+    # coming-soon film with shows left once every scheduled film is out.
+    now = datetime(2026, 12, 15, 6, tzinfo=UTC)
     await seed(db_engine, now=now)
     sold = (
         select(func.count(Ticket.id))
