@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Barlow, Barlow_Condensed, JetBrains_Mono } from "next/font/google";
+import { WebAnalytics } from "@/components/site/WebAnalytics";
 import { SITE_URL } from "@/lib/site";
 import "./globals.css";
 
@@ -31,6 +32,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           Skip to content
         </a>
         {children}
+        {/* Not in dev: no test visits, and the CSP blocks the remote debug scripts. */}
+        {process.env.NODE_ENV === "production" && <WebAnalytics />}
       </body>
     </html>
   );
